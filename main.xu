@@ -340,7 +340,7 @@ fn dispatch_pointer_or_wheel(app $&fapp.ForgeApp, fonts $&frend.FontContext, ek 
         << false
     }
     if ek == 3 {
-        app.handle_pointer_up()
+        app.handle_pointer_up_at(ex, ey, fonts)
         << app.needs_full_redraw
     }
     if ek == 7 { << app.handle_wheel(ex, ey, ev) }

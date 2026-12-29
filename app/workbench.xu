@@ -32,9 +32,17 @@ pub struct ForgeApp {
     pub panes []fedit.EditorPane
     pub active_pane int
     pub split_open bool
+    pub split_vertical bool
     pub split_pane int
     pub split_ratio_permille int
     pub focused_side int
+    pub split_hdrs []SplitHeaderHit
+    pub tab_drag TabDragState
+    pub tab_hit_xs []int
+    pub tab_hit_ws []int
+    pub tab_hit_y int
+    pub tab_hit_h int
+    pub tab_hit_compact bool
     pub sidebar_open bool
     pub sidebar_w int
     pub sidebar_nodes []SidebarNode
@@ -145,9 +153,17 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         panes: []fedit.EditorPane{},
         active_pane: 0,
         split_open: false,
+        split_vertical: true,
         split_pane: 0,
         split_ratio_permille: 500,
         focused_side: 0,
+        split_hdrs: []SplitHeaderHit{},
+        tab_drag: forge_tab_drag_empty(),
+        tab_hit_xs: []int{},
+        tab_hit_ws: []int{},
+        tab_hit_y: 0,
+        tab_hit_h: 0,
+        tab_hit_compact: false,
         sidebar_open: init_sb_open,
         sidebar_w: fcore.SIDEBAR_DEF_W,
         sidebar_nodes: []SidebarNode{},
@@ -544,7 +560,7 @@ pub fn (a $&ForgeApp) run_tool(mode string) {
 pub fn (a $&ForgeApp) toggle_split() {
     a.split_open = !a.split_open
     if a.split_open {
-        a.split_pane = fcore.sel_i(a.panes.len > 1 && a.active_pane == 0, 1, a.active_pane)
+        a.split_pane = fcore.sel_i(a.panes.len > 1, fcore.sel_i(a.active_pane == 0, 1, 0), a.active_pane)
     } else {
         a.focused_side = 0
     }
@@ -660,15 +676,36 @@ pub fn (a $&ForgeApp) layout(w int, h int) {
         py = 14
     }
 
+    a.split_hdrs = []SplitHeaderHit{}
     if a.panes.len == 0 { << }
     act_i := fcore.clamp_i(a.active_pane, 0, a.panes.len - 1)
     if a.split_open {
         spl_i := fcore.clamp_i(a.split_pane, 0, a.panes.len - 1)
-        w1 := fcore.max_i(160, ((ed_w - 1) * a.split_ratio_permille) / 1000)
-        w2 := fcore.max_i(160, ed_w - 1 - w1)
-        a.panes[act_i].viewport = frend.EditorViewport{x: ed_x, y: top_h, w: w1, h: ed_h, pad_x: px, pad_y: py, focused: a.focused_side == 0}
-        if spl_i != act_i {
-            a.panes[spl_i].viewport = frend.EditorViewport{x: ed_x + w1 + 1, y: top_h, w: w2, h: ed_h, pad_x: px, pad_y: py, focused: a.focused_side == 1}
+        if a.split_vertical {
+            w1 := fcore.max_i(160, ((ed_w - 1) * a.split_ratio_permille) / 1000)
+            w2 := fcore.max_i(160, ed_w - 1 - w1)
+            bh := fcore.max_i(60, ed_h - SPLIT_HDR_H)
+            a.split_hdrs = [
+                SplitHeaderHit{side: 0, pane_idx: act_i, x: ed_x, y: top_h, w: w1, h: SPLIT_HDR_H, body_x: ed_x, body_y: top_h + SPLIT_HDR_H, body_w: w1, body_h: bh},
+                SplitHeaderHit{side: 1, pane_idx: spl_i, x: ed_x + w1 + 1, y: top_h, w: w2, h: SPLIT_HDR_H, body_x: ed_x + w1 + 1, body_y: top_h + SPLIT_HDR_H, body_w: w2, body_h: bh}
+            ]
+            a.panes[act_i].viewport = frend.EditorViewport{x: ed_x, y: top_h + SPLIT_HDR_H, w: w1, h: bh, pad_x: px, pad_y: py, focused: a.focused_side == 0}
+            if spl_i != act_i {
+                a.panes[spl_i].viewport = frend.EditorViewport{x: ed_x + w1 + 1, y: top_h + SPLIT_HDR_H, w: w2, h: bh, pad_x: px, pad_y: py, focused: a.focused_side == 1}
+            }
+        } else {
+            h1 := fcore.max_i(80, ((ed_h - 1) * a.split_ratio_permille) / 1000)
+            h2 := fcore.max_i(80, ed_h - 1 - h1)
+            bh1 := fcore.max_i(56, h1 - SPLIT_HDR_H)
+            bh2 := fcore.max_i(56, h2 - SPLIT_HDR_H)
+            a.split_hdrs = [
+                SplitHeaderHit{side: 0, pane_idx: act_i, x: ed_x, y: top_h, w: ed_w, h: SPLIT_HDR_H, body_x: ed_x, body_y: top_h + SPLIT_HDR_H, body_w: ed_w, body_h: bh1},
+                SplitHeaderHit{side: 1, pane_idx: spl_i, x: ed_x, y: top_h + h1 + 1, w: ed_w, h: SPLIT_HDR_H, body_x: ed_x, body_y: top_h + h1 + 1 + SPLIT_HDR_H, body_w: ed_w, body_h: bh2}
+            ]
+            a.panes[act_i].viewport = frend.EditorViewport{x: ed_x, y: top_h + SPLIT_HDR_H, w: ed_w, h: bh1, pad_x: px, pad_y: py, focused: a.focused_side == 0}
+            if spl_i != act_i {
+                a.panes[spl_i].viewport = frend.EditorViewport{x: ed_x, y: top_h + h1 + 1 + SPLIT_HDR_H, w: ed_w, h: bh2, pad_x: px, pad_y: py, focused: a.focused_side == 1}
+            }
         }
     } else {
         a.panes[act_i].viewport = frend.EditorViewport{x: ed_x, y: top_h, w: ed_w, h: ed_h, pad_x: px, pad_y: py, focused: true}

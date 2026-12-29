@@ -1,0 +1,603 @@
+@forge/app
+
+fcore #forge/core
+plat #forge/platform
+frend #forge/render
+fedit #forge/editor
+
+pub const SPLIT_HDR_H = 24
+
+pub const DROP_NONE = 0
+pub const DROP_TAB_REORDER = 1
+pub const DROP_SPLIT_LEFT = 2
+pub const DROP_SPLIT_RIGHT = 3
+pub const DROP_SPLIT_TOP = 4
+pub const DROP_SPLIT_BOTTOM = 5
+pub const DROP_SWAP_PANE = 6
+pub const DROP_DETACH_TAB = 7
+
+pub const DRAG_SRC_TAB = 0
+pub const DRAG_SRC_SPLIT_HDR = 1
+
+pub struct SplitHeaderHit {
+    pub side int
+    pub pane_idx int
+    pub x int
+    pub y int
+    pub w int
+    pub h int
+    pub body_x int
+    pub body_y int
+    pub body_w int
+    pub body_h int
+}
+
+pub struct TabDragState {
+    pub active bool
+    pub dragging bool
+    pub source_kind int
+    pub src_idx int
+    pub src_side int
+    pub prev_active_pane int
+    pub start_x int
+    pub start_y int
+    pub cur_x int
+    pub cur_y int
+    pub grab_off_x int
+    pub label string
+    pub lang_id int
+    pub drop_kind int
+    pub target_tab_idx int
+    pub target_side int
+    pub drop_x int
+    pub drop_y int
+    pub drop_w int
+    pub drop_h int
+}
+
+pub fn forge_tab_drag_empty() TabDragState {
+    << TabDragState{
+        active: false,
+        dragging: false,
+        source_kind: DRAG_SRC_TAB,
+        src_idx: -1,
+        src_side: 0,
+        prev_active_pane: 0,
+        start_x: 0,
+        start_y: 0,
+        cur_x: 0,
+        cur_y: 0,
+        grab_off_x: 0,
+        label: "",
+        lang_id: 0,
+        drop_kind: DROP_NONE,
+        target_tab_idx: -1,
+        target_side: 0,
+        drop_x: 0,
+        drop_y: 0,
+        drop_w: 0,
+        drop_h: 0
+    }
+}
+
+fn remap_moved_idx(cur int, src int, dst int) int {
+    if cur == src { << dst }
+    if src < dst && cur > src && cur <= dst { << cur - 1 }
+    if src > dst && cur >= dst && cur < src { << cur + 1 }
+    << cur
+}
+
+pub fn (a $&ForgeApp) move_pane_tab(src_idx int, dst_idx int) bool {
+    n := a.panes.len
+    if n <= 1 || src_idx < 0 || src_idx >= n { << false }
+    target := fcore.clamp_i(dst_idx, 0, n - 1)
+    if target == src_idx { << false }
+    $removed := []fedit.EditorPane{}
+    for i in 0:n {
+        if i != src_idx { removed.push(fedit.editor_pane_clone(&a.panes[i])) }
+    }
+    moved := fedit.editor_pane_clone(&a.panes[src_idx])
+    $next := []fedit.EditorPane{}
+    $inserted := false
+    for i in 0:removed.len {
+        if i == target {
+            next.push(fedit.editor_pane_clone(&moved))
+            inserted = true
+        }
+        next.push(fedit.editor_pane_clone(&removed[i]))
+    }
+    if !inserted { next.push(fedit.editor_pane_clone(&moved)) }
+    a.panes = next
+    a.active_pane = remap_moved_idx(a.active_pane, src_idx, target)
+    a.split_pane = remap_moved_idx(a.split_pane, src_idx, target)
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn (a $&ForgeApp) dock_tab_to_split(drag_idx int, drop_kind int, target_side int) bool {
+    n := a.panes.len
+    if n == 0 || drag_idx < 0 || drag_idx >= n { << false }
+    $other_idx := drag_idx
+    if a.split_open {
+        if drag_idx == a.active_pane { other_idx = fcore.clamp_i(a.split_pane, 0, n - 1) }
+        else if drag_idx == a.split_pane { other_idx = fcore.clamp_i(a.active_pane, 0, n - 1) }
+        else { other_idx = fcore.sel_i(target_side == 0, fcore.clamp_i(a.split_pane, 0, n - 1), fcore.clamp_i(a.active_pane, 0, n - 1)) }
+    } else if n > 1 {
+        prev := a.tab_drag.prev_active_pane
+        if prev >= 0 && prev < n && prev != drag_idx { other_idx = prev }
+        else { other_idx = fcore.sel_i(drag_idx == 0, 1, 0) }
+    }
+
+    if drop_kind == DROP_SWAP_PANE {
+        if !a.split_open {
+            a.active_pane = drag_idx
+            a.needs_full_redraw = true
+            << true
+        }
+        if (target_side == 0 && drag_idx == a.split_pane) || (target_side == 1 && drag_idx == a.active_pane) {
+            a.swap_split_panes()
+            << true
+        }
+        if target_side == 0 {
+            a.active_pane = drag_idx
+            a.focused_side = 0
+        } else {
+            a.split_pane = drag_idx
+            a.focused_side = 1
+        }
+        a.needs_full_redraw = true
+        << true
+    }
+
+    if drop_kind == DROP_SPLIT_LEFT {
+        a.split_open = true
+        a.split_vertical = true
+        a.active_pane = drag_idx
+        a.split_pane = other_idx
+        a.focused_side = 0
+    } else if drop_kind == DROP_SPLIT_RIGHT {
+        a.split_open = true
+        a.split_vertical = true
+        a.active_pane = other_idx
+        a.split_pane = drag_idx
+        a.focused_side = 1
+    } else if drop_kind == DROP_SPLIT_TOP {
+        a.split_open = true
+        a.split_vertical = false
+        a.active_pane = drag_idx
+        a.split_pane = other_idx
+        a.focused_side = 0
+    } else if drop_kind == DROP_SPLIT_BOTTOM {
+        a.split_open = true
+        a.split_vertical = false
+        a.active_pane = other_idx
+        a.split_pane = drag_idx
+        a.focused_side = 1
+    } else {
+        << false
+    }
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn (a $&ForgeApp) swap_split_panes() {
+    if !a.split_open || a.panes.len == 0 { << }
+    tmp := a.active_pane
+    a.active_pane = a.split_pane
+    a.split_pane = tmp
+    a.focused_side = fcore.sel_i(a.focused_side == 0, 1, 0)
+    a.needs_full_redraw = true
+}
+
+pub fn (a $&ForgeApp) toggle_split_orientation() {
+    if !a.split_open {
+        a.toggle_split()
+    } else {
+        a.split_vertical = !a.split_vertical
+        a.needs_full_redraw = true
+    }
+}
+
+pub fn (a $&ForgeApp) close_split_side(side int) {
+    if !a.split_open || a.panes.len == 0 { << }
+    keep := fcore.clamp_i(fcore.sel_i(side == 0, a.split_pane, a.active_pane), 0, a.panes.len - 1)
+    a.split_open = false
+    a.focused_side = 0
+    a.active_pane = keep
+    a.split_pane = keep
+    a.needs_full_redraw = true
+}
+
+pub fn (a $&ForgeApp) detach_split_side_to_tab(side int, insert_idx int) {
+    if a.panes.len == 0 { << }
+    keep := fcore.clamp_i(fcore.sel_i(side == 0, a.active_pane, a.split_pane), 0, a.panes.len - 1)
+    a.split_open = false
+    a.focused_side = 0
+    a.active_pane = keep
+    a.split_pane = keep
+    $dst := insert_idx
+    if dst > keep { dst -= 1 }
+    if a.panes.len > 1 && dst != keep {
+        _ := a.move_pane_tab(keep, dst)
+    }
+    a.needs_full_redraw = true
+}
+
+pub fn begin_forge_tab_drag(a $&ForgeApp, tab_idx int, prev_pane int, mx int, my int, tab_x int) {
+    if tab_idx < 0 || tab_idx >= a.panes.len { << }
+    a.tab_drag = TabDragState{
+        active: true,
+        dragging: false,
+        source_kind: DRAG_SRC_TAB,
+        src_idx: tab_idx,
+        src_side: 0,
+        prev_active_pane: prev_pane,
+        start_x: mx,
+        start_y: my,
+        cur_x: mx,
+        cur_y: my,
+        grab_off_x: fcore.clamp_i(mx - tab_x, 10, 96),
+        label: a.panes[tab_idx].doc.title + "",
+        lang_id: a.panes[tab_idx].doc.lang_id,
+        drop_kind: DROP_NONE,
+        target_tab_idx: tab_idx,
+        target_side: 0,
+        drop_x: 0,
+        drop_y: 0,
+        drop_w: 0,
+        drop_h: 0
+    }
+}
+
+pub fn begin_forge_split_hdr_drag(a $&ForgeApp, side int, pane_idx int, mx int, my int, hdr_x int) {
+    if pane_idx < 0 || pane_idx >= a.panes.len { << }
+    a.tab_drag = TabDragState{
+        active: true,
+        dragging: false,
+        source_kind: DRAG_SRC_SPLIT_HDR,
+        src_idx: pane_idx,
+        src_side: side,
+        prev_active_pane: a.active_pane,
+        start_x: mx,
+        start_y: my,
+        cur_x: mx,
+        cur_y: my,
+        grab_off_x: fcore.clamp_i(mx - hdr_x, 10, 96),
+        label: a.panes[pane_idx].doc.title + "",
+        lang_id: a.panes[pane_idx].doc.lang_id,
+        drop_kind: DROP_NONE,
+        target_tab_idx: pane_idx,
+        target_side: side,
+        drop_x: 0,
+        drop_y: 0,
+        drop_w: 0,
+        drop_h: 0
+    }
+}
+
+pub fn cancel_forge_tab_drag(a $&ForgeApp) bool {
+    if !a.tab_drag.active { << false }
+    a.tab_drag = forge_tab_drag_empty()
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn ensure_forge_tab_hit_boxes(a $&ForgeApp, fonts $&frend.FontContext, compact bool) {
+    $xs := []int{}
+    $ws := []int{}
+    if compact {
+        $pill_x := 0
+        $pill_w := 0
+        _ := toolbar_skin_pill_bounds(fonts, a, $&pill_x, $&pill_w)
+        $left_x := 16
+        if plat.platform_has_left_controls() { left_x = 80 }
+        $tx := left_x + 34
+        right_shift := fcore.sel_i(plat.platform_has_left_controls(), 0, 96)
+        clip_x1 := fcore.sel_i(pill_w > 0, pill_x - 14, a.width - TOOLBAR_RIGHT_W - right_shift - 16)
+        for ti in 0:a.panes.len {
+            label := a.panes[ti].doc.title + ""
+            tw := tab_item_width(fonts, &label, true)
+            if tx + tw > clip_x1 - 28 { <- }
+            xs.push(tx)
+            ws.push(tw)
+            tx += tw + 4
+        }
+        a.tab_hit_xs = xs
+        a.tab_hit_ws = ws
+        a.tab_hit_y = 0
+        a.tab_hit_h = fcore.TITLEBAR_H
+        a.tab_hit_compact = true
+        <<
+    }
+    ed_x := a.editor_origin_x()
+    ed_w := a.editor_area_w()
+    statusbar_h := a.statusbar_height()
+    tb_y := fcore.sel_i(a.cfg.tab_bar_mode == fcore.TABBAR_BOTTOM, a.height - statusbar_h - fcore.TABBAR_H, fcore.TITLEBAR_H)
+    $tx := ed_x + 8
+    for ti in 0:a.panes.len {
+        label := a.panes[ti].doc.title + ""
+        tw := tab_item_width(fonts, &label, false)
+        if tx + tw > ed_x + ed_w - 38 { <- }
+        xs.push(tx)
+        ws.push(tw)
+        tx += tw + 4
+    }
+    a.tab_hit_xs = xs
+    a.tab_hit_ws = ws
+    a.tab_hit_y = tb_y
+    a.tab_hit_h = fcore.TABBAR_H
+    a.tab_hit_compact = false
+}
+
+fn forge_tab_insert_slot(a &ForgeApp, mx int, out_line_x $&int) int {
+    n := a.tab_hit_xs.len
+    if n == 0 {
+        *out_line_x = a.editor_origin_x() + 8
+        << 0
+    }
+    for i in 0:n {
+        mid := a.tab_hit_xs[i] + a.tab_hit_ws[i] / 2
+        if mx < mid {
+            *out_line_x = a.tab_hit_xs[i] - 2
+            << i
+        }
+    }
+    last := n - 1
+    *out_line_x = a.tab_hit_xs[last] + a.tab_hit_ws[last] + 2
+    << n
+}
+
+fn forge_split_drop_zone(mx int, my int, rx int, ry int, rw int, rh int, is_split bool, out_x $&int, out_y $&int, out_w $&int, out_h $&int) int {
+    ew := fcore.max_i(28, (rw * 28) / 100)
+    eh := fcore.max_i(28, (rh * 28) / 100)
+    dl := mx - rx
+    dr := (rx + rw) - mx
+    dt := my - ry
+    db := (ry + rh) - my
+    if dl <= ew && dl <= dt && dl <= db {
+        *out_x = rx
+        *out_y = ry
+        *out_w = rw / 2
+        *out_h = rh
+        << DROP_SPLIT_LEFT
+    }
+    if dr <= ew && dr <= dt && dr <= db {
+        *out_x = rx + rw / 2
+        *out_y = ry
+        *out_w = rw - rw / 2
+        *out_h = rh
+        << DROP_SPLIT_RIGHT
+    }
+    if dt <= eh {
+        *out_x = rx
+        *out_y = ry
+        *out_w = rw
+        *out_h = rh / 2
+        << DROP_SPLIT_TOP
+    }
+    if db <= eh {
+        *out_x = rx
+        *out_y = ry + rh / 2
+        *out_w = rw
+        *out_h = rh - rh / 2
+        << DROP_SPLIT_BOTTOM
+    }
+    if is_split {
+        *out_x = rx
+        *out_y = ry
+        *out_w = rw
+        *out_h = rh
+        << DROP_SWAP_PANE
+    }
+    *out_x = rx + rw / 2
+    *out_y = ry
+    *out_w = rw - rw / 2
+    *out_h = rh
+    << DROP_SPLIT_RIGHT
+}
+
+pub fn handle_forge_tab_drag_move(a $&ForgeApp, mx int, my int) bool {
+    if !a.tab_drag.active { << false }
+    a.tab_drag.cur_x = mx
+    a.tab_drag.cur_y = my
+    if !a.tab_drag.dragging {
+        dx := fcore.sel_i(mx >= a.tab_drag.start_x, mx - a.tab_drag.start_x, a.tab_drag.start_x - mx)
+        dy := fcore.sel_i(my >= a.tab_drag.start_y, my - a.tab_drag.start_y, a.tab_drag.start_y - my)
+        if dx + dy < 6 { << false }
+        a.tab_drag.dragging = true
+    }
+
+    if a.is_tabbar_visible() && a.tab_hit_h > 0 {
+        tb_y := a.tab_hit_y
+        tb_h := a.tab_hit_h
+        if my >= tb_y - 14 && my <= tb_y + tb_h + 14 {
+            $line_x := 0
+            ins := forge_tab_insert_slot(a, mx, $&line_x)
+            a.tab_drag.drop_kind = fcore.sel_i(a.tab_drag.source_kind == DRAG_SRC_SPLIT_HDR, DROP_DETACH_TAB, DROP_TAB_REORDER)
+            a.tab_drag.target_tab_idx = ins
+            a.tab_drag.drop_x = line_x
+            a.tab_drag.drop_y = fcore.max_i(2, tb_y + 2)
+            a.tab_drag.drop_w = 3
+            a.tab_drag.drop_h = fcore.max_i(20, tb_h - 4)
+            a.needs_full_redraw = true
+            << true
+        }
+    }
+
+    top_h := a.chrome_top_height()
+    bot_h := a.chrome_bottom_height()
+    out_h := a.effective_output_h()
+    ed_x := a.editor_origin_x()
+    ed_w := a.editor_area_w()
+    ed_h := fcore.max_i(120, a.height - top_h - bot_h - out_h)
+    if mx >= ed_x && mx < ed_x + ed_w && my >= top_h && my < top_h + ed_h {
+        $tgt_side := 0
+        if a.split_open && a.split_hdrs.len == 2 {
+            for si in 0:2 {
+                sh := &a.split_hdrs[si]
+                if my >= sh.y && my < sh.body_y + sh.body_h && mx >= sh.x && mx < sh.x + sh.w {
+                    tgt_side = sh.side
+                    <-
+                }
+            }
+        }
+        $zx := 0
+        $zy := 0
+        $zw := 0
+        $zh := 0
+        dk := forge_split_drop_zone(mx, my, ed_x, top_h, ed_w, ed_h, a.split_open, $&zx, $&zy, $&zw, $&zh)
+        if dk == DROP_SWAP_PANE && a.split_open && a.split_hdrs.len == 2 {
+            sh := &a.split_hdrs[tgt_side]
+            zx = sh.x
+            zy = sh.y
+            zw = sh.w
+            zh = sh.h + sh.body_h
+        }
+        a.tab_drag.drop_kind = dk
+        a.tab_drag.target_side = tgt_side
+        a.tab_drag.drop_x = zx
+        a.tab_drag.drop_y = zy
+        a.tab_drag.drop_w = zw
+        a.tab_drag.drop_h = zh
+        a.needs_full_redraw = true
+        << true
+    }
+
+    a.tab_drag.drop_kind = DROP_NONE
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn commit_forge_tab_drag(a $&ForgeApp) bool {
+    if !a.tab_drag.active { << false }
+    dragging := a.tab_drag.dragging
+    drop_kind := a.tab_drag.drop_kind
+    target_tab_idx := a.tab_drag.target_tab_idx
+    src_idx := a.tab_drag.src_idx
+    src_side := a.tab_drag.src_side
+    target_side := a.tab_drag.target_side
+    prev_pane := a.tab_drag.prev_active_pane
+    a.tab_drag = forge_tab_drag_empty()
+    if !dragging {
+        a.needs_full_redraw = true
+        << true
+    }
+    if drop_kind == DROP_TAB_REORDER {
+        $dst := target_tab_idx
+        if dst > src_idx { dst -= 1 }
+        _ := a.move_pane_tab(src_idx, dst)
+    } else if drop_kind == DROP_DETACH_TAB {
+        a.detach_split_side_to_tab(src_side, target_tab_idx)
+    } else if drop_kind >= DROP_SPLIT_LEFT && drop_kind <= DROP_SWAP_PANE {
+        a.tab_drag.prev_active_pane = prev_pane
+        _ := a.dock_tab_to_split(src_idx, drop_kind, target_side)
+        a.tab_drag = forge_tab_drag_empty()
+    }
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn handle_split_header_click(a $&ForgeApp, mx int, my int) bool {
+    if !a.split_open || a.split_hdrs.len == 0 { << false }
+    for si in 0:a.split_hdrs.len {
+        sh := a.split_hdrs[si]
+        if fcore.rect_contains(sh.x, sh.y, sh.w, sh.h, mx, my) {
+            if mx >= sh.x + sh.w - 22 {
+                a.close_split_side(sh.side)
+                << true
+            }
+            if mx >= sh.x + sh.w - 44 {
+                a.swap_split_panes()
+                << true
+            }
+            if mx >= sh.x + sh.w - 66 {
+                a.toggle_split_orientation()
+                << true
+            }
+            a.focused_side = sh.side
+            begin_forge_split_hdr_drag(a, sh.side, sh.pane_idx, mx, my, sh.x)
+            a.needs_full_redraw = true
+            << true
+        }
+    }
+    << false
+}
+
+pub fn handle_forge_tab_strip_down(a $&ForgeApp, mx int, my int, fonts $&frend.FontContext, compact bool) bool {
+    ensure_forge_tab_hit_boxes(a, fonts, compact)
+    if my < a.tab_hit_y || my >= a.tab_hit_y + a.tab_hit_h { << false }
+    $last_end := fcore.sel_i(compact, fcore.sel_i(plat.platform_has_left_controls(), 114, 50), a.editor_origin_x() + 8)
+    for ti in 0:a.tab_hit_xs.len {
+        tx := a.tab_hit_xs[ti]
+        tw := a.tab_hit_ws[ti]
+        last_end = tx + tw + 4
+        if mx >= tx && mx < tx + tw {
+            close_w := fcore.sel_i(compact, 21, 24)
+            if mx >= tx + tw - close_w {
+                a.close_tab(ti)
+            } else {
+                prev_act := a.active_pane
+                a.switch_to_tab(ti)
+                begin_forge_tab_drag(a, ti, prev_act, mx, my, tx)
+            }
+            << true
+        }
+    }
+    plus_w := fcore.sel_i(compact, 24, 26)
+    if mx >= last_end && mx < last_end + plus_w {
+        a.new_xu_file()
+        << true
+    }
+    << false
+}
+
+pub fn (a &ForgeApp) is_titlebar_drag_region(mx int, my int, fonts $&frend.FontContext) bool {
+    if a.tab_drag.active || a.cfg.chrome_style == fcore.CHROME_ZEN || my < 0 || my >= fcore.TITLEBAR_H { << false }
+    if a.ctx_menu.open || a.confirm_mode != 0 || a.ws_modal.open || a.save_as_open || a.palette_open || a.quick_open { << false }
+    if plat.platform_has_left_controls() && mx < 74 { << false }
+    right_shift := fcore.sel_i(plat.platform_has_left_controls(), 0, 96)
+    $pill_x := 0
+    $pill_w := 0
+    _ := toolbar_skin_pill_bounds(fonts, a, $&pill_x, $&pill_w)
+    if (pill_w > 0 && mx >= pill_x - 4) || mx >= a.width - TOOLBAR_RIGHT_W - right_shift - 8 { << false }
+    if a.cfg.chrome_style == fcore.CHROME_COMPACT && a.is_tabbar_visible() {
+        $left_x := 16
+        if plat.platform_has_left_controls() { left_x = 80 }
+        $tx := left_x + 34
+        clip_x1 := fcore.sel_i(pill_w > 0, pill_x - 14, a.width - TOOLBAR_RIGHT_W - right_shift - 16)
+        for ti in 0:a.panes.len {
+            label := a.panes[ti].doc.title + ""
+            tw := tab_item_width(fonts, &label, true)
+            if tx + tw > clip_x1 - 28 { <- }
+            tx += tw + 4
+        }
+        if mx >= left_x + 34 && mx < tx + 28 { << false }
+    }
+    << true
+}
+
+pub fn (a $&ForgeApp) handle_middle_click(mx int, my int, fonts $&frend.FontContext) bool {
+    if a.cfg.chrome_style == fcore.CHROME_ZEN || a.confirm_mode != 0 || a.ws_modal.open || a.save_as_open || a.palette_open || a.quick_open { << false }
+    if a.cfg.chrome_style == fcore.CHROME_COMPACT && a.is_tabbar_visible() && my >= 4 && my <= fcore.TITLEBAR_H - 4 {
+        ensure_forge_tab_hit_boxes(a, fonts, true)
+        for ti in 0:a.tab_hit_xs.len {
+            if mx >= a.tab_hit_xs[ti] && mx < a.tab_hit_xs[ti] + a.tab_hit_ws[ti] {
+                a.close_tab(ti)
+                << true
+            }
+        }
+        << false
+    }
+    if a.is_tabbar_visible() && a.cfg.chrome_style != fcore.CHROME_COMPACT {
+        ensure_forge_tab_hit_boxes(a, fonts, false)
+        if my >= a.tab_hit_y && my < a.tab_hit_y + a.tab_hit_h {
+            for ti in 0:a.tab_hit_xs.len {
+                if mx >= a.tab_hit_xs[ti] && mx < a.tab_hit_xs[ti] + a.tab_hit_ws[ti] {
+                    a.close_tab(ti)
+                    << true
+                }
+            }
+        }
+    }
+    << false
+}

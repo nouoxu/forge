@@ -253,7 +253,7 @@ pub fn render_confirm_close_modal(raster $&plat.SwRaster, fonts $&frend.FontCont
     ir := fcore.clamp_i(th.corner_radius, 3, 7)
     loc := app.locale
 
-    raster.fill_rect_alpha(0, 0, app.width, app.height, 0x000000, fcore.sel_i(th.is_dark, 82, 40))
+    raster.fill_rect_alpha(0, 0, app.width, app.height, 0x000000, fcore.sel_i(th.is_dark, 118, 62))
     raster.fill_soft_shadow(px, py, pw, ph, cr, 16, fcore.sel_i(th.is_dark, 128, 60))
     raster.fill_rounded_rect(px, py, pw, ph, cr, th.elevated_bg)
     raster.draw_rounded_border(px, py, pw, ph, cr, bdr)

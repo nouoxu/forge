@@ -51,6 +51,7 @@ test:
 	$(XU) run tests/workbench_test.xu
 	$(XU) run tests/perf_test.xu
 	$(XU) run tests/updater_test.xu
+	$(XU) run tests/tab_drag_test.xu
 
 bench:
 	@mkdir -p build

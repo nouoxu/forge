@@ -52,12 +52,12 @@ pub fn draw_tonal_btn(
     hov := enabled && fcore.rect_contains(x, y, w, h, hx, hy)
     bg := fcore.sel_i(!enabled, fcore.blend_rgb(th.surface_bg, th.canvas_bg, 195), fcore.sel_i(hov, fcore.blend_rgb(th.fg_rgb, th.surface_bg, 22), th.surface_bg))
     bdr := fcore.sel_i(!enabled, fcore.blend_rgb(bdr_base, th.surface_bg, 145), fcore.sel_i(hov, fcore.blend_rgb(th.fg_rgb, bdr_base, 72), bdr_base))
-    fg := fcore.sel_i(enabled, th.fg_rgb, fcore.blend_rgb(th.muted_rgb, th.surface_bg, 155))
+    fg := fcore.sel_i(enabled, th.fg_rgb, fcore.blend_rgb(th.muted_rgb, th.surface_bg, 200))
     raster.fill_rounded_rect(x, y, w, h, rad, bg)
     raster.draw_rounded_border(x, y, w, h, rad, bdr)
     tw := fonts.ui_text_width_styled(11.0, false, &label)
     tx := x + fcore.max_i(4, (w - tw) / 2)
-    _ := fonts.draw_ui_text_cy(raster, tx, y, h, 11.0, fg, fcore.sel_i(enabled, fcore.sel_i(hov, 255, 240), 230), false, &label, x + 2, y + 1, x + w - 2, y + h - 1)
+    _ := fonts.draw_ui_text_cy(raster, tx, y, h, 11.0, fg, fcore.sel_i(enabled, fcore.sel_i(hov, 255, 240), 235), false, &label, x + 2, y + 1, x + w - 2, y + h - 1)
 }
 
 pub fn draw_seg_group(

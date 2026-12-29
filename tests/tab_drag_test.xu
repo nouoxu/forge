@@ -1,0 +1,121 @@
+@main
+
+fcore #forge/core
+plat #forge/platform
+frend #forge/render
+fapp #forge/app
+
+struct Suite {
+    passed int
+    failed int
+}
+
+fn (s $&Suite) check(cond bool, msg string) {
+    if cond { s.passed += 1 }
+    else {
+        s.failed += 1
+        println("  [FAIL] " + msg)
+    }
+}
+
+fn main() {
+    $s := Suite{passed: 0, failed: 0}
+    $cfg := fcore.config_default()
+    cfg.chrome_style = fcore.CHROME_FULL
+    cfg.tab_bar_mode = fcore.TABBAR_TOP
+    $fonts := frend.font_context_new(cfg.font_size, cfg.line_height_pct, false)
+    $app := fapp.app_new(1280, 800, cfg, ".")
+    $raster := plat.sw_raster_new(1280, 800)
+
+    app.open_file("main.xu", 1, 1, &fonts)
+    app.open_file("config.xun", 1, 1, &fonts)
+    app.open_file("xu.xun", 1, 1, &fonts)
+    s.check(app.panes.len == 3, "opened 3 tabs")
+    t0_path := app.panes[0].doc.path + ""
+    t1_path := app.panes[1].doc.path + ""
+    t2_path := app.panes[2].doc.path + ""
+
+    // Render to populate tab_hit_xs/ws
+    app.active_pane = 1
+    app.render($&raster, $&fonts)
+    tb_y := app.tab_hit_y + 14
+
+    // 1) Reorder tab 0 past tab 2 in Full tab strip
+    _ := app.handle_pointer_down(app.tab_hit_xs[0] + 20, tb_y, 0, $&fonts)
+    _ := app.handle_pointer_move(app.tab_hit_xs[2] + app.tab_hit_ws[2] - 4, tb_y, &fonts)
+    s.check(app.tab_drag.dragging && app.tab_drag.drop_kind == fapp.DROP_TAB_REORDER, "dragging tab entered DROP_TAB_REORDER")
+    app.handle_pointer_up_at(app.tab_hit_xs[2] + app.tab_hit_ws[2] - 4, tb_y, $&fonts)
+    s.check(app.panes[0].doc.path == t1_path && app.panes[1].doc.path == t2_path && app.panes[2].doc.path == t0_path, "tab reorder moved main.xu to index 2")
+    s.check(app.active_pane == 2, "active_pane remapped to follow dragged tab")
+
+    // 2) Drag tab 0 (config.xun) onto canvas Right edge -> vertical split against main.xu (prev_active_pane)
+    app.render($&raster, $&fonts)
+    _ := app.handle_pointer_down(app.tab_hit_xs[0] + 20, tb_y, 0, $&fonts)
+    _ := app.handle_pointer_move(1220, 420, &fonts)
+    s.check(app.tab_drag.dragging && app.tab_drag.drop_kind == fapp.DROP_SPLIT_RIGHT, "dragging tab to right edge previews DROP_SPLIT_RIGHT")
+    app.render($&raster, $&fonts)
+    h_prev := raster.pixel_sample_hash()
+    app.handle_pointer_up_at(1220, 420, $&fonts)
+    app.render($&raster, $&fonts)
+    h_vsplit := raster.pixel_sample_hash()
+    s.check(app.split_open && app.split_vertical && app.split_pane == 0 && app.active_pane == 2 && app.split_hdrs.len == 2, "vertical split docked dragged tab on right side with 2 headers")
+    s.check(h_prev != h_vsplit, "drag overlay distinct from committed vertical split")
+
+    // 3) Swap panes & flip orientation via split header icons
+    sh0 := app.split_hdrs[0]
+    _ := app.handle_pointer_down(sh0.x + sh0.w - 34, sh0.y + 10, 0, $&fonts)
+    s.check(app.active_pane == 0 && app.split_pane == 2, "split header swap icon swapped panes")
+    _ := app.handle_pointer_down(sh0.x + sh0.w - 56, sh0.y + 10, 0, $&fonts)
+    app.render($&raster, $&fonts)
+    h_hsplit := raster.pixel_sample_hash()
+    s.check(!app.split_vertical && app.split_hdrs[0].y < app.split_hdrs[1].y && h_hsplit != h_vsplit, "split header flip icon switched to horizontal top/bottom split")
+
+    // 4) Drag horizontal split divider
+    div_y := app.split_hdrs[0].body_y + app.split_hdrs[0].body_h
+    _ := app.handle_pointer_down(app.editor_origin_x() + 120, div_y, 0, $&fonts)
+    _ := app.handle_pointer_move(app.editor_origin_x() + 120, app.chrome_top_height() + 450, &fonts)
+    app.handle_pointer_up_at(app.editor_origin_x() + 120, app.chrome_top_height() + 450, $&fonts)
+    s.check(app.split_ratio_permille > 550, "horizontal split divider drag updated split_ratio_permille")
+
+    // 5) Drag tab 1 (xu.xun) onto canvas Bottom edge
+    app.render($&raster, $&fonts)
+    _ := app.handle_pointer_down(app.tab_hit_xs[1] + 20, tb_y, 0, $&fonts)
+    _ := app.handle_pointer_move(app.editor_origin_x() + 300, app.height - 80, &fonts)
+    s.check(app.tab_drag.drop_kind == fapp.DROP_SPLIT_BOTTOM, "dragging tab to bottom edge previews DROP_SPLIT_BOTTOM")
+    app.handle_pointer_up_at(app.editor_origin_x() + 300, app.height - 80, $&fonts)
+    s.check(!app.split_vertical && app.split_pane == 1, "bottom drop docked xu.xun in lower split pane")
+    app.render($&raster, $&fonts)
+
+    // 6) Session round-trip for split_vertical
+    sess := app.snapshot_session()
+    s.check(!sess.split_vertical, "snapshot_session preserved split_vertical=false")
+    raw_sess := fcore.serialize_session_xun(&sess)
+    parsed := fcore.parse_session_xun(&raw_sess)
+    s.check(!parsed.split_vertical, "parse_session_xun round-tripped split_vertical=false")
+    legacy := fcore.parse_session_xun(&"split_open = true\nsplit_ratio = 500\n")
+    s.check(legacy.split_vertical, "legacy session missing split_vertical defaults to true")
+
+    // 7) Drag split header up to tab bar -> collapses split & focuses tab
+    sh1 := app.split_hdrs[1]
+    keep_pane := sh1.pane_idx
+    _ := app.handle_pointer_down(sh1.x + 30, sh1.y + 10, 0, $&fonts)
+    _ := app.handle_pointer_move(app.tab_hit_xs[0] + 10, tb_y, &fonts)
+    s.check(app.tab_drag.drop_kind == fapp.DROP_DETACH_TAB, "dragging split header to tab bar previews DROP_DETACH_TAB")
+    app.handle_pointer_up_at(app.tab_hit_xs[0] + 10, tb_y, $&fonts)
+    s.check(!app.split_open && app.active_pane == 0 && keep_pane == 1, "detaching split header collapsed split and placed pane at target tab slot")
+
+    // 8) Render short window (960x600) with prefs & updates open to ensure clean layout
+    app.width = 960
+    app.height = 600
+    app.prefs_open = true
+    app.prefs_tab = 1
+    app.render($&raster, $&fonts)
+    h_p1 := raster.pixel_sample_hash()
+    app.prefs_tab = 2
+    app.render($&raster, $&fonts)
+    h_p2 := raster.pixel_sample_hash()
+    s.check(h_p1 != 0 && h_p2 != 0 && h_p1 != h_p2, "short-window settings & updates tabs render distinctly")
+
+    println("PASS: tab_drag_test.xu completed (" + str(s.passed) + " passed, " + str(s.failed) + " failed)")
+    if s.failed > 0 { <<< 1 }
+}

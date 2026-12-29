@@ -16,13 +16,13 @@ pub const UPD_UI_ROLLING_BACK = 6
 pub const UPD_UI_ROLLED_BACK = 7
 pub const UPD_UI_ERROR = 8
 
-pub const UPD_BODY_Y = 54
-pub const UPD_CARD_H = 148
-pub const UPD_BTN_Y = 180
+pub const UPD_BODY_Y = 50
+pub const UPD_CARD_H = 192
+pub const UPD_BTN_Y = 150
 pub const UPD_BTN_H = 28
-pub const UPD_MIRROR_Y = 252
-pub const UPD_AUTO_Y = 290
-pub const UPD_CLI_Y = 356
+pub const UPD_MIRROR_Y = 240
+pub const UPD_AUTO_Y = 278
+pub const UPD_CLI_Y = 338
 
 pub struct UpdateUiState {
     pub task plat.UpdateTaskHost
@@ -245,40 +245,40 @@ pub fn render_updates_tab(raster $&plat.SwRaster, fonts $&frend.FontContext, app
     det_disp := fcore.truncate_left_ellipsis(&det, 52)
     _ := fonts.draw_mono_text_cy(raster, lx + 12, by + 96, 18, 10.0, th.muted_rgb, 235, false, &det_disp, lx + 10, by + 94, lx + bw - 12, by + 118)
 
-    // Action buttons inside card (row at by + 126? Let's place just below card header at UPD_BTN_Y)
+    // Action buttons cleanly inside Version Card
     sec_s := fi18n.tr(loc, "forge.upd_sec_note")
-    _ := fonts.draw_ui_text_cy(raster, lx + 12, by + 120, 18, 10.0, th.muted_rgb, 200, false, &sec_s, lx + 10, by + 118, lx + bw - 12, by + 142)
+    _ := fonts.draw_ui_text_cy(raster, lx + 12, by + 118, 18, 10.0, th.muted_rgb, 210, false, &sec_s, lx + 10, by + 116, lx + bw - 12, by + 138)
 
-    // Buttons row
     gap := 8
-    bw3 := (bw - gap * 2) / 3
-    draw_tonal_btn(raster, fonts, th, lx, by + UPD_BTN_Y - 16, bw3, UPD_BTN_H, btn_r, fi18n.tr(loc, "forge.upd_check"), !is_xuos && !busy, app.hover_x, app.hover_y)
-    draw_primary_btn(raster, fonts, th, lx + bw3 + gap, by + UPD_BTN_Y - 16, bw3, UPD_BTN_H, btn_r, fi18n.tr(loc, "forge.upd_install"), can_install, app.hover_x, app.hover_y)
-    draw_tonal_btn(raster, fonts, th, lx + (bw3 + gap) * 2, by + UPD_BTN_Y - 16, bw - (bw3 + gap) * 2, UPD_BTN_H, btn_r, fi18n.tr(loc, "forge.upd_rollback"), can_rollback, app.hover_x, app.hover_y)
+    in_w := bw - 24
+    bw3 := (in_w - gap * 2) / 3
+    draw_tonal_btn(raster, fonts, th, lx + 12, by + UPD_BTN_Y, bw3, UPD_BTN_H, btn_r, fi18n.tr(loc, "forge.upd_check"), !is_xuos && !busy, app.hover_x, app.hover_y)
+    draw_primary_btn(raster, fonts, th, lx + 12 + bw3 + gap, by + UPD_BTN_Y, bw3, UPD_BTN_H, btn_r, fi18n.tr(loc, "forge.upd_install"), can_install, app.hover_x, app.hover_y)
+    draw_tonal_btn(raster, fonts, th, lx + 12 + (bw3 + gap) * 2, by + UPD_BTN_Y, in_w - (bw3 + gap) * 2, UPD_BTN_H, btn_r, fi18n.tr(loc, "forge.upd_rollback"), can_rollback, app.hover_x, app.hover_y)
 
-    raster.fill_rect(lx, by + 212, bw, 1, div_c)
+    raster.fill_rect(lx, by + 204, bw, 1, div_c)
 
     // Section 2: Mirror URL & Startup Auto-Check
     mlbl := fi18n.tr(loc, "forge.upd_mirror_lbl")
-    _ := fonts.draw_ui_text_cy(raster, lx, by + 226, 20, 11.5, th.fg_rgb, 245, true, &mlbl, lx, by + 224, lx + bw, by + 248)
+    _ := fonts.draw_ui_text_cy(raster, lx, by + 214, 20, 11.5, th.fg_rgb, 245, true, &mlbl, lx, by + 212, lx + bw, by + 236)
     inp_w := bw - 88
     draw_input_box(raster, fonts, th, lx, by + UPD_MIRROR_Y, inp_w, 28, btn_r, &app.upd.mirror_buf, fi18n.tr(loc, "forge.upd_mirror_ph"), app.upd.mirror_focus, true)
     draw_tonal_btn(raster, fonts, th, lx + inp_w + 8, by + UPD_MIRROR_Y, 80, 28, btn_r, fi18n.tr(loc, "forge.upd_mirror_apply"), !is_xuos, app.hover_x, app.hover_y)
 
     draw_toggle_chip(raster, fonts, th, lx, by + UPD_AUTO_Y, bw, 28, btn_r, app.cfg.auto_check_updates, fi18n.tr(loc, "forge.upd_auto_check"), app.hover_x, app.hover_y)
 
-    raster.fill_rect(lx, by + 336, bw, 1, div_c)
+    raster.fill_rect(lx, by + 320, bw, 1, div_c)
 
     // Section 3: CLI helper
     clbl := fi18n.tr(loc, "forge.upd_cli_hdr")
     _ := fonts.draw_ui_text_cy(raster, lx, by + UPD_CLI_Y - 6, 20, 11.5, th.fg_rgb, 245, true, &clbl, lx, by + UPD_CLI_Y - 8, lx + bw - 110, by + UPD_CLI_Y + 16)
-    cli_box_y := by + UPD_CLI_Y + 22
+    cli_box_y := by + UPD_CLI_Y + 20
     raster.fill_rounded_rect(lx, cli_box_y, bw, 58, cr, th.surface_bg)
     raster.draw_rounded_border(lx, cli_box_y, bw, 58, cr, bdr)
     c1 := "forge self-update --check"
     c2 := "forge self-update --rollback"
-    _ := fonts.draw_mono_text_cy(raster, lx + 12, cli_box_y + 8, 20, 10.5, th.fg_rgb, 240, false, &c1, lx + 10, cli_box_y + 6, lx + bw - 120, cli_box_y + 30)
-    _ := fonts.draw_mono_text_cy(raster, lx + 12, cli_box_y + 30, 20, 10.5, th.muted_rgb, 230, false, &c2, lx + 10, cli_box_y + 28, lx + bw - 120, cli_box_y + 52)
+    _ := fonts.draw_mono_text_cy(raster, lx + 12, cli_box_y + 8, 20, 10.5, th.fg_rgb, 240, false, &c1, lx + 10, cli_box_y + 6, lx + bw - 124, cli_box_y + 30)
+    _ := fonts.draw_mono_text_cy(raster, lx + 12, cli_box_y + 30, 20, 10.5, th.muted_rgb, 230, false, &c2, lx + 10, cli_box_y + 28, lx + bw - 124, cli_box_y + 52)
     draw_tonal_btn(raster, fonts, th, lx + bw - 114, cli_box_y + 15, 102, 28, btn_r, fi18n.tr(loc, "forge.upd_copy_cli"), true, app.hover_x, app.hover_y)
 
     // Footer: Save config.xun
@@ -292,17 +292,18 @@ pub fn handle_updates_click(app $&ForgeApp, mx int, my int, px int, py int, pw i
     lx := px + STUDIO_PAD_X
     bw := pw - STUDIO_PAD_X * 2
     by := py + UPD_BODY_Y
-    btn_y := by + UPD_BTN_Y - 16
+    btn_y := by + UPD_BTN_Y
     if my >= btn_y && my < btn_y + UPD_BTN_H {
         gap := 8
-        bw3 := (bw - gap * 2) / 3
-        if mx >= lx && mx < lx + bw3 {
+        in_w := bw - 24
+        bw3 := (in_w - gap * 2) / 3
+        if mx >= lx + 12 && mx < lx + 12 + bw3 {
             app.start_update_check(false)
-        } else if mx >= lx + bw3 + gap && mx < lx + bw3 * 2 + gap {
+        } else if mx >= lx + 12 + bw3 + gap && mx < lx + 12 + bw3 * 2 + gap {
             if app.upd.has_info && app.upd.info.update_available {
                 app.start_update_install(false)
             }
-        } else if mx >= lx + (bw3 + gap) * 2 && mx <= lx + bw {
+        } else if mx >= lx + 12 + (bw3 + gap) * 2 && mx <= lx + bw - 12 {
             if app.upd.has_backup {
                 app.start_update_rollback()
             }
@@ -332,7 +333,7 @@ pub fn handle_updates_click(app $&ForgeApp, mx int, my int, px int, py int, pw i
         << true
     }
 
-    cli_box_y := by + UPD_CLI_Y + 22
+    cli_box_y := by + UPD_CLI_Y + 20
     if my >= cli_box_y + 15 && my < cli_box_y + 43 && mx >= lx + bw - 114 && mx <= lx + bw - 12 {
         cmd := "forge self-update"
         _ := plat.host_clipboard_set(&cmd)

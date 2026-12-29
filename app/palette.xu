@@ -57,6 +57,9 @@ pub fn palette_all_actions() []PaletteAction {
         PaletteAction{id: "toggle_sidebar", label: "Toggle File Explorer Sidebar", hint: plat.platform_shortcut("B")},
         PaletteAction{id: "toggle_output", label: "Toggle Output / Problems Panel", hint: plat.platform_shortcut("J")},
         PaletteAction{id: "toggle_split", label: "Toggle Split Editor View", hint: plat.platform_shortcut("\\")},
+        PaletteAction{id: "split:horizontal", label: "Split Editor Horizontally (Top / Bottom)", hint: "Split"},
+        PaletteAction{id: "split:orientation", label: "Toggle Split Orientation (Vertical / Horizontal)", hint: "Split"},
+        PaletteAction{id: "split:swap", label: "Swap Split Editor Panes", hint: "Split"},
         PaletteAction{id: "toggle_minimap", label: "Toggle Code Minimap", hint: "View"},
         PaletteAction{id: "toggle_relnum", label: "Toggle Relative Line Numbers", hint: "View"},
         PaletteAction{id: "toggle_guides", label: "Toggle Indent Guides", hint: "View"},
@@ -312,6 +315,16 @@ pub fn execute_palette_action(a $&ForgeApp, act_id &string) {
         a.out_open = !a.out_open
     } else if *act_id == "toggle_split" {
         a.toggle_split()
+    } else if *act_id == "split:horizontal" {
+        a.split_open = true
+        a.split_vertical = false
+        if a.panes.len > 1 && a.split_pane == a.active_pane {
+            a.split_pane = fcore.sel_i(a.active_pane == 0, 1, 0)
+        }
+    } else if *act_id == "split:orientation" {
+        a.toggle_split_orientation()
+    } else if *act_id == "split:swap" {
+        a.swap_split_panes()
     } else if *act_id == "toggle_minimap" {
         a.cfg.show_minimap = !a.cfg.show_minimap
     } else if *act_id == "toggle_relnum" {
@@ -420,7 +433,7 @@ fn render_modal_shell(
     cr := fcore.clamp_i(th.corner_radius, 4, 12)
     ir := fcore.clamp_i(th.corner_radius, 3, 7)
 
-    raster.fill_rect_alpha(0, 0, app.width, app.height, 0x000000, fcore.sel_i(th.is_dark, 72, 34))
+    raster.fill_rect_alpha(0, 0, app.width, app.height, 0x000000, fcore.sel_i(th.is_dark, 118, 62))
     raster.fill_soft_shadow(px, py, pw, ph, cr, 16, fcore.sel_i(th.is_dark, 124, 58))
     raster.fill_rounded_rect(px, py, pw, ph, cr, th.elevated_bg)
     raster.draw_rounded_border(px, py, pw, ph, cr, bdr)
@@ -446,11 +459,12 @@ fn render_modal_shell(
     }
     $caret_x := tx
     if query.len == 0 {
-        _ := fonts.draw_ui_text_cy(raster, tx + 6, ib_y, 32, 12.0, th.muted_rgb, 225, false, &placeholder, tx + 4, ib_y + 2, px + pw - 18, ib_y + 30)
+        caret_x = tx + 2
+        _ := fonts.draw_ui_text_cy(raster, tx + 10, ib_y, 32, 12.0, th.muted_rgb, 225, false, &placeholder, tx + 8, ib_y + 2, px + pw - 18, ib_y + 30)
     } else {
         caret_x = fonts.draw_ui_text_cy(raster, tx, ib_y, 32, 12.0, th.fg_rgb, 255, false, query, tx, ib_y + 2, px + pw - 20, ib_y + 30)
     }
-    caret_cl := fcore.clamp_i(caret_x + fcore.sel_i(query.len == 0, 0, 1), px + 18, px + pw - 20)
+    caret_cl := fcore.clamp_i(caret_x + fcore.sel_i(query.len == 0, 0, 2), px + 18, px + pw - 20)
     raster.fill_rect(caret_cl, ib_y + 7, 2, 18, th.accent_rgb)
 
     // Keyboard hint footer
@@ -493,8 +507,9 @@ pub fn render_command_palette(raster $&plat.SwRaster, fonts $&frend.FontContext,
         is_sel := idx == sel
         is_hov := !is_sel && fcore.rect_contains(px + 12, ry, pw - 24, 28, app.hover_x, app.hover_y)
         if is_sel {
-            raster.fill_rounded_rect(px + 12, ry, pw - 24, 28, ir, fcore.blend_rgb(th.accent_rgb, th.elevated_bg, 40))
-            raster.draw_rounded_border(px + 12, ry, pw - 24, 28, ir, fcore.blend_rgb(th.accent_rgb, bdr, 100))
+            raster.fill_rounded_rect(px + 12, ry, pw - 24, 28, ir, fcore.blend_rgb(th.accent_rgb, th.elevated_bg, fcore.sel_i(th.is_dark, 42, 28)))
+            raster.draw_rounded_border(px + 12, ry, pw - 24, 28, ir, fcore.blend_rgb(th.accent_rgb, bdr, 108))
+            raster.fill_rect(px + 12, ry + 5, 2, 18, th.accent_rgb)
         } else if is_hov {
             raster.fill_rounded_rect(px + 12, ry, pw - 24, 28, ir, fcore.blend_rgb(th.fg_rgb, th.elevated_bg, 18))
         }
@@ -540,8 +555,9 @@ pub fn render_quick_open(raster $&plat.SwRaster, fonts $&frend.FontContext, app 
         is_sel := idx == sel
         is_hov := !is_sel && fcore.rect_contains(px + 12, ry, pw - 24, 28, app.hover_x, app.hover_y)
         if is_sel {
-            raster.fill_rounded_rect(px + 12, ry, pw - 24, 28, ir, fcore.blend_rgb(th.accent_rgb, th.elevated_bg, 40))
-            raster.draw_rounded_border(px + 12, ry, pw - 24, 28, ir, fcore.blend_rgb(th.accent_rgb, bdr, 100))
+            raster.fill_rounded_rect(px + 12, ry, pw - 24, 28, ir, fcore.blend_rgb(th.accent_rgb, th.elevated_bg, fcore.sel_i(th.is_dark, 42, 28)))
+            raster.draw_rounded_border(px + 12, ry, pw - 24, 28, ir, fcore.blend_rgb(th.accent_rgb, bdr, 108))
+            raster.fill_rect(px + 12, ry + 5, 2, 18, th.accent_rgb)
         } else if is_hov {
             raster.fill_rounded_rect(px + 12, ry, pw - 24, 28, ir, fcore.blend_rgb(th.fg_rgb, th.elevated_bg, 18))
         }
@@ -601,8 +617,11 @@ pub fn render_toast_banner(raster $&plat.SwRaster, fonts $&frend.FontContext, ap
     raster.fill_rounded_rect(tx, ty, tw, th_h, cr, fcore.sel_i(hov, fcore.blend_rgb(th.fg_rgb, th.elevated_bg, 14), th.elevated_bg))
     raster.draw_rounded_border(tx, ty, tw, th_h, cr, fcore.sel_i(hov, fcore.blend_rgb(th.accent_rgb, bdr, 120), bdr))
     raster.fill_circle(tx + 16, ty + 25, 4, th.accent_rgb)
-    _ := fonts.draw_ui_text_cy(raster, tx + 28, ty + 7, 18, 11.5, th.fg_rgb, 255, true, &app.toast_title, tx + 26, ty + 4, tx + tw - 10, ty + 26)
-    _ := fonts.draw_ui_text_cy(raster, tx + 28, ty + 25, 18, 11.0, th.muted_rgb, 240, false, &app.toast_body, tx + 26, ty + 24, tx + tw - 10, ty + th_h - 4)
+    _ := fonts.draw_ui_text_cy(raster, tx + 28, ty + 7, 18, 11.5, th.fg_rgb, 255, true, &app.toast_title, tx + 26, ty + 4, tx + tw - 28, ty + 26)
+    _ := fonts.draw_ui_text_cy(raster, tx + 28, ty + 25, 18, 11.0, th.muted_rgb, 240, false, &app.toast_body, tx + 26, ty + 24, tx + tw - 28, ty + th_h - 4)
+    if hov {
+        raster.draw_vec_close(tx + tw - 16, ty + 16, 3, th.muted_rgb)
+    }
 }
 
 fn modal_hit_row(app &ForgeApp, mx int, my int, total int, sel int, out_outside $&bool) int {

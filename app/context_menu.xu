@@ -596,10 +596,10 @@ pub fn render_context_menu(raster $&plat.SwRaster, fonts $&frend.FontContext, a 
         } else {
             is_hov := i == m.hover_idx && it.enabled
             if is_hov {
-                raster.fill_rounded_rect(m.x + 4, cy + 1, m.w - 8, CTX_ROW_H - 2, ir, fcore.blend_rgb(th.accent_rgb, th.elevated_bg, 56))
+                raster.fill_rounded_rect(m.x + 4, cy + 1, m.w - 8, CTX_ROW_H - 2, ir, fcore.blend_rgb(th.accent_rgb, th.elevated_bg, fcore.sel_i(th.is_dark, 52, 34)))
             }
             fg := fcore.sel_i(!it.enabled, th.muted_rgb, fcore.sel_i(is_hov, th.fg_rgb, fcore.blend_rgb(th.fg_rgb, th.muted_rgb, 36)))
-            alpha := fcore.sel_i(it.enabled, 250, 130)
+            alpha := fcore.sel_i(it.enabled, 250, 155)
             $sc_x := m.x + m.w - 12
             if it.shortcut.len > 0 {
                 sw := fonts.mono_text_width(10.0, &it.shortcut)

@@ -10,7 +10,7 @@ pub fn find_bar_origin(a &ForgeApp, out_bx $&int, out_by $&int, out_bw $&int) {
     work_right := a.width - a.effective_studio_dock_w()
     *out_bw = fcore.min_i(FIND_BAR_W, fcore.max_i(220, work_right - 28))
     *out_bx = fcore.max_i(12, work_right - *out_bw - 16)
-    *out_by = a.chrome_top_height() + 8
+    *out_by = a.chrome_top_height() + fcore.sel_i(a.split_open, SPLIT_HDR_H + 6, 8)
 }
 
 fn render_sidebar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp, side_x int, top_y int, side_w int, side_h int) {
@@ -272,25 +272,50 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
 
     if a.cfg.chrome_style != fcore.CHROME_ZEN {
         render_toolbar(raster, fonts, a)
-        if a.is_tabbar_visible() && a.cfg.chrome_style != fcore.CHROME_COMPACT {
-            tb_y := fcore.sel_i(a.cfg.tab_bar_mode == fcore.TABBAR_BOTTOM,
-                                a.height - statusbar_h - fcore.TABBAR_H,
-                                fcore.TITLEBAR_H)
-            render_tab_strip(raster, fonts, a, ed_x, tb_y, ed_w)
+        if a.is_tabbar_visible() {
+            if a.cfg.chrome_style == fcore.CHROME_COMPACT {
+                ensure_forge_tab_hit_boxes(a, fonts, true)
+            } else {
+                tb_y := fcore.sel_i(a.cfg.tab_bar_mode == fcore.TABBAR_BOTTOM,
+                                    a.height - statusbar_h - fcore.TABBAR_H,
+                                    fcore.TITLEBAR_H)
+                render_tab_strip(raster, fonts, a, ed_x, tb_y, ed_w)
+                ensure_forge_tab_hit_boxes(a, fonts, false)
+            }
         }
     }
 
-    if a.panes.len > 0 {
+    if a.panes.len == 0 {
+        // nothing
+    } else if a.split_open && a.split_hdrs.len == 2 {
+        act_i := fcore.clamp_i(a.active_pane, 0, a.panes.len - 1)
+        spl_i := fcore.clamp_i(a.split_pane, 0, a.panes.len - 1)
+        a.panes[act_i].render(raster, fonts, &th_snap, &a.cfg, a.cursor_phase_on, &a.bg_img)
+        if spl_i != act_i {
+            a.panes[spl_i].render(raster, fonts, &th_snap, &a.cfg, a.cursor_phase_on, &a.bg_img)
+        } else {
+            vp_bak := a.panes[act_i].viewport
+            sh1 := &a.split_hdrs[1]
+            a.panes[act_i].viewport = frend.EditorViewport{x: sh1.body_x, y: sh1.body_y, w: sh1.body_w, h: sh1.body_h, pad_x: vp_bak.pad_x, pad_y: vp_bak.pad_y, focused: a.focused_side == 1}
+            a.panes[act_i].render(raster, fonts, &th_snap, &a.cfg, a.cursor_phase_on, &a.bg_img)
+            a.panes[act_i].viewport = vp_bak
+        }
+        render_split_headers(raster, fonts, a)
+        ed_x_d := a.editor_origin_x()
+        ed_w_d := a.editor_area_w()
+        ed_h_d := fcore.max_i(120, a.height - top_h - bot_h - out_h)
+        if a.split_vertical {
+            div_x := a.split_hdrs[0].x + a.split_hdrs[0].w
+            d_hi := a.drag_kind == 2 || (a.hover_x >= div_x - 3 && a.hover_x <= div_x + 5 && a.hover_y >= top_h && a.hover_y < top_h + ed_h_d)
+            raster.fill_rect(div_x, top_h, fcore.sel_i(d_hi, 2, 1), ed_h_d, fcore.sel_i(d_hi, th_snap.accent_rgb, bdr))
+        } else {
+            div_y := a.split_hdrs[0].body_y + a.split_hdrs[0].body_h
+            d_hi := a.drag_kind == 2 || (a.hover_y >= div_y - 3 && a.hover_y <= div_y + 5 && a.hover_x >= ed_x_d && a.hover_x < ed_x_d + ed_w_d)
+            raster.fill_rect(ed_x_d, div_y, ed_w_d, fcore.sel_i(d_hi, 2, 1), fcore.sel_i(d_hi, th_snap.accent_rgb, bdr))
+        }
+    } else {
         act_i := fcore.clamp_i(a.active_pane, 0, a.panes.len - 1)
         a.panes[act_i].render(raster, fonts, &th_snap, &a.cfg, a.cursor_phase_on, &a.bg_img)
-        if a.split_open {
-            spl_i := fcore.clamp_i(a.split_pane, 0, a.panes.len - 1)
-            div_x := a.panes[act_i].viewport.x + a.panes[act_i].viewport.w
-            raster.fill_rect(div_x, top_h, 1, a.panes[act_i].viewport.h, bdr)
-            if spl_i != act_i {
-                a.panes[spl_i].render(raster, fonts, &th_snap, &a.cfg, a.cursor_phase_on, &a.bg_img)
-            }
-        }
     }
 
     if out_h > 0 {
@@ -337,6 +362,7 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
     if a.save_as_open { render_save_as_modal(raster, fonts, a) }
     if a.confirm_mode != 0 { render_confirm_close_modal(raster, fonts, a) }
     if a.ctx_menu.open { render_context_menu(raster, fonts, a) }
+    render_forge_tab_drag_overlay(raster, fonts, a)
     if a.drop_hovering { render_drop_overlay(raster, fonts, a) }
     a.needs_full_redraw = false
 }

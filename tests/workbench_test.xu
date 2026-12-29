@@ -583,10 +583,10 @@ fn main() {
     ca.cfg.auto_indent = true
     ca.cfg.trim_trailing_whitespace = false
     ca.cfg.final_newline = true
-    _ := ca.handle_pointer_down(plx + 120, pby + fapp.PREFS_VIEW3_Y + 10, 0, $&fonts)
-    _ := ca.handle_pointer_down(plx + 220, pby + fapp.PREFS_VIEW3_Y + 10, 0, $&fonts)
-    _ := ca.handle_pointer_down(plx + 320, pby + fapp.PREFS_VIEW3_Y + 10, 0, $&fonts)
-    s.check(!ca.cfg.auto_indent && ca.cfg.trim_trailing_whitespace && !ca.cfg.final_newline, "prefs Row 3 toggles auto_indent, trim_ws, final_nl")
+    _ := ca.handle_pointer_down(plx + 250, pby + fapp.PREFS_VIEW3_Y + 10, 0, $&fonts)
+    _ := ca.handle_pointer_down(plx + 80, pby + fapp.PREFS_VIEW4_Y + 10, 0, $&fonts)
+    _ := ca.handle_pointer_down(plx + 250, pby + fapp.PREFS_VIEW4_Y + 10, 0, $&fonts)
+    s.check(!ca.cfg.auto_indent && ca.cfg.trim_trailing_whitespace && !ca.cfg.final_newline, "prefs Row 3/4 toggles auto_indent, trim_ws, final_nl")
     ca.panes[0].scroll_y = 0
     s.check(ca.handle_wheel(ppx + 80, ppy + 200, -5) && ca.panes[0].scroll_y == 0, "wheel inside Editor Settings does not scroll editor")
 

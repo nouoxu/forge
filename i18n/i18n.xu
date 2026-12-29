@@ -316,6 +316,15 @@ pub fn tr(loc int, key string) string {
     if key == "forge.vw_autoind" { << tr3(loc, "Auto Indent", "自动缩进", "自動字下げ") }
     if key == "forge.vw_trimws" { << tr3(loc, "Trim Space", "去尾空白", "末尾空白除去") }
     if key == "forge.vw_finalnl" { << tr3(loc, "Final NL", "末尾换行", "末尾改行") }
+    if key == "forge.drop_split_left" { << tr3(loc, "Split Left", "向左分屏", "左に分割") }
+    if key == "forge.drop_split_right" { << tr3(loc, "Split Right", "向右分屏", "右に分割") }
+    if key == "forge.drop_split_top" { << tr3(loc, "Split Top", "向上分屏", "上に分割") }
+    if key == "forge.drop_split_bottom" { << tr3(loc, "Split Bottom", "向下分屏", "下に分割") }
+    if key == "forge.drop_swap_pane" { << tr3(loc, "Swap Pane", "交换窗格", "ペイン入替") }
+    if key == "forge.drop_detach_tab" { << tr3(loc, "Focus Tab", "移至标签栏", "タブへ戻す") }
+    if key == "forge.drop_reorder_tab" { << tr3(loc, "Move Tab", "移动标签", "タブ移動") }
+    if key == "forge.split_flip_tip" { << tr3(loc, "Toggle Split Orientation", "切换分屏方向", "分割方向切替") }
+    if key == "forge.split_swap_tip" { << tr3(loc, "Swap Split Panes", "交换分屏文件", "ペイン入替") }
     << key
 }
 

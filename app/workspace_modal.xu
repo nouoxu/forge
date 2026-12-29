@@ -85,11 +85,12 @@ pub fn ws_modal_bounds(win_w int, win_h int, out_x $&int, out_y $&int, out_w $&i
     *out_y = fcore.max_i(36, (win_h - ph) / 3)
 }
 
-fn ws_list_box_bounds(px int, py int, pw int, ph int, out_x $&int, out_y $&int, out_w $&int, out_h $&int) {
+fn ws_list_box_bounds(px int, py int, pw int, ph int, has_err bool, out_x $&int, out_y $&int, out_w $&int, out_h $&int) {
     *out_x = px + 16
     *out_y = py + 124
     *out_w = pw - 32
-    *out_h = fcore.max_i(WS_ROW_H * 2, ph - 226)
+    err_pad := fcore.sel_i(has_err, 226, 204)
+    *out_h = fcore.max_i(WS_ROW_H * 2, ph - err_pad)
 }
 
 fn ws_chip_bounds(fonts $&frend.FontContext, app &ForgeApp, px int, py int, pw int, out_xs $&[]int, out_ws $&[]int, out_labels $&[]string, out_paths $&[]string) {
@@ -248,7 +249,7 @@ pub fn render_workspace_modal(raster $&plat.SwRaster, fonts $&frend.FontContext,
     ir := fcore.clamp_i(th.corner_radius, 3, 7)
     loc := app.locale
 
-    raster.fill_rect_alpha(0, 0, app.width, app.height, 0x000000, fcore.sel_i(th.is_dark, 72, 34))
+    raster.fill_rect_alpha(0, 0, app.width, app.height, 0x000000, fcore.sel_i(th.is_dark, 118, 62))
     raster.fill_soft_shadow(px, py, pw, ph, cr, 16, fcore.sel_i(th.is_dark, 124, 58))
     raster.fill_rounded_rect(px, py, pw, ph, cr, th.elevated_bg)
     raster.draw_rounded_border(px, py, pw, ph, cr, bdr)
@@ -281,7 +282,7 @@ pub fn render_workspace_modal(raster $&plat.SwRaster, fonts $&frend.FontContext,
     $ly := 0
     $lw := 0
     $lh := 0
-    ws_list_box_bounds(px, py, pw, ph, $&lx, $&ly, $&lw, $&lh)
+    ws_list_box_bounds(px, py, pw, ph, app.ws_modal.err_msg.len > 0, $&lx, $&ly, $&lw, $&lh)
     raster.fill_rounded_rect(lx, ly, lw, lh, ir, th.canvas_bg)
     raster.draw_rounded_border(lx, ly, lw, lh, ir, bdr)
 
@@ -363,7 +364,7 @@ pub fn handle_workspace_modal_click(a $&ForgeApp, mx int, my int, fonts $&frend.
     $ly := 0
     $lw := 0
     $lh := 0
-    ws_list_box_bounds(px, py, pw, ph, $&lx, $&ly, $&lw, $&lh)
+    ws_list_box_bounds(px, py, pw, ph, a.ws_modal.err_msg.len > 0, $&lx, $&ly, $&lw, $&lh)
     if fcore.rect_contains(lx, ly + 4, lw, lh - 8, mx, my) {
         row := a.ws_modal.scroll + (my - (ly + 4)) / WS_ROW_H
         if row >= 0 && row < a.ws_modal.entries.len {
@@ -431,7 +432,7 @@ pub fn handle_workspace_modal_key(a $&ForgeApp, code int, mods int) bool {
             $lw := 0
             $lh := 0
             ws_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
-            ws_list_box_bounds(px, py, pw, ph, $&lx, $&ly, $&lw, $&lh)
+            ws_list_box_bounds(px, py, pw, ph, a.ws_modal.err_msg.len > 0, $&lx, $&ly, $&lw, $&lh)
             vis := fcore.max_i(1, (lh - 8) / WS_ROW_H)
             if a.ws_modal.sel >= a.ws_modal.scroll + vis {
                 a.ws_modal.scroll = a.ws_modal.sel - vis + 1
@@ -476,7 +477,7 @@ pub fn workspace_modal_cursor_shape(a &ForgeApp, mx int, my int) int {
     $ly := 0
     $lw := 0
     $lh := 0
-    ws_list_box_bounds(px, py, pw, ph, $&lx, $&ly, $&lw, $&lh)
+    ws_list_box_bounds(px, py, pw, ph, a.ws_modal.err_msg.len > 0, $&lx, $&ly, $&lw, $&lh)
     if fcore.rect_contains(px + pw - 34, py + 6, 24, 24, mx, my) ||
        fcore.rect_contains(px + pw - 102, py + 48, 86, 30, mx, my) ||
        (my >= py + 88 && my <= py + 112 && mx >= px + 16 && mx < px + pw - 16) ||
@@ -565,6 +566,7 @@ pub fn (a &ForgeApp) snapshot_session() fcore.ForgeSession {
     $sess := fcore.session_default()
     sess.workspace = ws_clean_dir_path(&a.root_dir, &cwd)
     sess.split_ratio_permille = fcore.clamp_i(a.split_ratio_permille, 150, 850)
+    sess.split_vertical = a.split_vertical
     sess.sidebar_open = a.sidebar_open
     sess.sidebar_w = fcore.clamp_i(a.sidebar_w, 160, 560)
     sess.has_sidebar_state = true
@@ -596,7 +598,7 @@ pub fn (a &ForgeApp) snapshot_session() fcore.ForgeSession {
 }
 
 pub fn (a &ForgeApp) session_fingerprint() string {
-    $fp := a.root_dir + "|" + str(a.active_pane) + "|" + fcore.sel_s(a.split_open, "1", "0") + "|" + str(a.split_pane) + "|" + fcore.sel_s(a.sidebar_open, "1", "0") + "|" + str(a.sidebar_w)
+    $fp := a.root_dir + "|" + str(a.active_pane) + "|" + fcore.sel_s(a.split_open, "1", "0") + "|" + fcore.sel_s(a.split_vertical, "V", "H") + "|" + str(a.split_pane) + "|" + fcore.sel_s(a.sidebar_open, "1", "0") + "|" + str(a.sidebar_w)
     for i in 0:a.panes.len {
         p := &a.panes[i]
         if !p.doc.is_untitled && p.doc.path.len > 0 {
@@ -648,6 +650,7 @@ pub fn (a $&ForgeApp) restore_session(sess &fcore.ForgeSession, restore_workspac
             }
             if sess.split_open && a.panes.len >= 2 {
                 a.split_open = true
+                a.split_vertical = sess.split_vertical
                 a.split_ratio_permille = fcore.clamp_i(sess.split_ratio_permille, 150, 850)
                 if sess.split_tab >= 0 && sess.split_tab < idx_map.len && idx_map[sess.split_tab] >= 0 {
                     a.split_pane = idx_map[sess.split_tab]

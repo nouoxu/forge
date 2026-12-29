@@ -16,6 +16,7 @@ pub struct ForgeSession {
     pub tabs []SessionTab
     pub active_tab int
     pub split_open bool
+    pub split_vertical bool
     pub split_tab int
     pub split_ratio_permille int
     pub sidebar_open bool
@@ -29,6 +30,7 @@ pub fn session_default() ForgeSession {
         tabs: []SessionTab{},
         active_tab: 0,
         split_open: false,
+        split_vertical: true,
         split_tab: 0,
         split_ratio_permille: 500,
         sidebar_open: true,
@@ -79,6 +81,7 @@ pub fn serialize_session_xun(s &ForgeSession) string {
     out = out + "workspace = \"" + sess_escape_str(&s.workspace) + "\"\n"
     out = out + "active_tab = " + str(max_i(0, s.active_tab)) + "\n"
     out = out + "split_open = " + sel_s(s.split_open, "true", "false") + "\n"
+    out = out + "split_vertical = " + sel_s(s.split_vertical, "true", "false") + "\n"
     out = out + "split_tab = " + str(max_i(0, s.split_tab)) + "\n"
     out = out + "split_ratio = " + str(clamp_i(s.split_ratio_permille, 150, 850)) + "\n"
     out = out + "sidebar_open = " + sel_s(s.sidebar_open, "true", "false") + "\n"
@@ -114,6 +117,9 @@ pub fn parse_session_xun(raw &string) ForgeSession {
         } else if k == "split_open" {
             vl := to_lower_ascii(&v_trim)
             s.split_open = vl == "true" || vl == "1"
+        } else if k == "split_vertical" {
+            vl := to_lower_ascii(&v_trim)
+            s.split_vertical = !(vl == "false" || vl == "0")
         } else if k == "split_tab" {
             s.split_tab = max_i(0, parse_int_def(&v_trim, 0))
         } else if k == "split_ratio" {
