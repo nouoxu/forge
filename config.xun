@@ -56,6 +56,10 @@ final_newline = true
 # Locale ("en-US" | "zh-CN" | "ja-JP")
 locale = "zh-CN"
 
+# Updates (SHA-256 verified GitHub Releases or custom mirror)
+auto_check_updates = false
+# update_mirror = ""
+
 # Optional Custom Hex Color Overrides (leave commented to use active skin)
 # custom_bg = "#0B0A0F"
 # custom_surface = "#121119"

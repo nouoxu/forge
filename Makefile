@@ -41,6 +41,7 @@ smoke: $(FORGE_BIN)
 	./$(FORGE_BIN) --caps
 	./$(FORGE_BIN) --check main.xu
 	./$(FORGE_BIN) --fmt config.xun > /dev/null
+	./$(FORGE_BIN) self-update --help > /dev/null
 
 screenshot: $(FORGE_BIN)
 	./$(FORGE_BIN) --headless --screenshot $(OUT) main.xu
@@ -49,6 +50,7 @@ test:
 	$(XU) run tests/editor_test.xu
 	$(XU) run tests/workbench_test.xu
 	$(XU) run tests/perf_test.xu
+	$(XU) run tests/updater_test.xu
 
 bench:
 	@mkdir -p build

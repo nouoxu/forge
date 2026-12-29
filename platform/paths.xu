@@ -204,23 +204,37 @@ fn read_bundled_config(name &string) string {
     << try_read(c2, "")
 }
 
+fn apply_env_update_mirror(cfg $&fcore.ForgeConfig) {
+    if xu_target_os() == PLAT_XUOS || cfg.update_mirror.len > 0 { << }
+    env_um := strings.trim_space(&os.getenv("FORGE_UPDATE_MIRROR"))
+    if env_um.len > 0 { cfg.update_mirror = env_um }
+}
+
 pub fn platform_load_config() fcore.ForgeConfig {
     dir := platform_data_dir()
     name := "config.xun"
     user_path := plat_join_path(&dir, &name)
     user_raw := try_read(user_path, "")
     if user_raw.len > 0 {
-        << fcore.parse_config_xun(&user_raw)
+        $cfg := fcore.parse_config_xun(&user_raw)
+        apply_env_update_mirror($&cfg)
+        << cfg
     }
     local_raw := try_read("config.xun", "")
     if local_raw.len > 0 {
-        << fcore.parse_config_xun(&local_raw)
+        $cfg := fcore.parse_config_xun(&local_raw)
+        apply_env_update_mirror($&cfg)
+        << cfg
     }
     bundled_raw := read_bundled_config(&name)
     if bundled_raw.len > 0 {
-        << fcore.parse_config_xun(&bundled_raw)
+        $cfg := fcore.parse_config_xun(&bundled_raw)
+        apply_env_update_mirror($&cfg)
+        << cfg
     }
-    << fcore.config_default()
+    $cfg := fcore.config_default()
+    apply_env_update_mirror($&cfg)
+    << cfg
 }
 
 pub fn platform_save_config(cfg &fcore.ForgeConfig) bool {
@@ -249,7 +263,10 @@ pub fn platform_temp_dir() string {
         if t2.len > 0 { << t2 }
         << "."
     }
-    td := os.getenv("TMPDIR")
+    $td := os.getenv("TMPDIR")
+    while td.len > 1 && (td[td.len - 1] & 255) == 47 {
+        td = td[0 : td.len - 1]
+    }
     if td.len > 0 { << td }
     << "/tmp"
 }

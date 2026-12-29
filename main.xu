@@ -41,6 +41,9 @@ fn print_help() {
     println("  forge --chrome <full|compact|zen>         Override chrome layout density")
     println("  forge --font-size <10..36>                Override monospace font size")
     println("  forge --prefs                             Open Studio Drawer on Editor Settings tab")
+    println("  forge --updates                           Open Studio Drawer on Updates tab")
+    println("  forge self-update [--check|--rollback|--url <mirror>|--version <vX.Y.Z>|--json]")
+    println("  forge --check-update | --update | --rollback-update")
     println("  forge --palette                           Open Command Palette")
     println("  forge --readonly                          Open files read-only")
     println("  forge --check <file>                      Run static / compiler diagnostics on file")
@@ -115,6 +118,7 @@ struct CliOptions {
     is_smoke bool
     is_headless bool
     open_prefs bool
+    open_updates bool
     open_skin_studio bool
     skin_subtab int
     gen_hex string
@@ -141,6 +145,7 @@ fn parse_cli_args(args &[]string, cfg $&fcore.ForgeConfig) CliOptions {
         is_smoke: false,
         is_headless: false,
         open_prefs: false,
+        open_updates: false,
         open_skin_studio: false,
         skin_subtab: 0,
         gen_hex: "",
@@ -179,6 +184,7 @@ fn parse_cli_args(args &[]string, cfg $&fcore.ForgeConfig) CliOptions {
         if a == "--smoke" { opts.is_smoke = true }
         else if a == "--headless" { opts.is_headless = true }
         else if a == "--prefs" { opts.open_prefs = true }
+        else if a == "--updates" { opts.open_updates = true }
         else if a == "--skin-studio" { opts.open_skin_studio = true }
         else if a == "--skin-tab" && i + 1 < args.len {
             i += 1
@@ -291,6 +297,9 @@ fn init_workbench_session(cfg fcore.ForgeConfig, opts &CliOptions, fonts &frend.
         app.prefs_open = true
         app.prefs_tab = 0
         app.skin_subtab = fcore.clamp_i(opts.skin_subtab, 0, 2)
+    } else if opts.open_updates {
+        app.prefs_open = true
+        app.prefs_tab = 2
     } else if opts.open_prefs {
         app.prefs_open = true
         app.prefs_tab = 1
@@ -566,6 +575,11 @@ fn main() {
 
     $cfg := plat.platform_load_config()
     args := os.args()
+    if plat.updater_is_cli_invocation(&args) {
+        rc := plat.updater_run_cli(&args, &cfg.update_mirror)
+        if rc != 0 { <<< rc }
+        <<
+    }
     $opts := parse_cli_args(&args, $&cfg)
     if opts.early_exit { << }
 
@@ -651,6 +665,9 @@ fn main() {
     $app := init_workbench_session(cfg, &opts, &fonts)
     if use_sess {
         _ := app.restore_session(&sess, false, true, &fonts)
+    }
+    if app.cfg.auto_check_updates {
+        app.start_update_check(true)
     }
     $last_sess_fp := app.session_fingerprint()
 

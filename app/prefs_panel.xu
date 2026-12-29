@@ -172,8 +172,8 @@ pub fn render_prefs_drawer(raster $&plat.SwRaster, fonts $&frend.FontContext, ap
         raster.fill_rect(px + 1, py + STUDIO_HDR_H - 1, pw - 2, 1, bdr)
     }
 
-    seg_lbls := [fi18n.tr(app.locale, "forge.tab_skins"), fi18n.tr(app.locale, "forge.tab_editor")]
-    draw_seg_group(raster, fonts, th, px + 12, py + 4, 248, 25, fcore.clamp_i(th.corner_radius, 3, 7), &seg_lbls, app.prefs_tab, app.hover_x, app.hover_y)
+    seg_lbls := [fi18n.tr(app.locale, "forge.tab_skins"), fi18n.tr(app.locale, "forge.tab_editor"), fi18n.tr(app.locale, "forge.tab_updates")]
+    draw_seg_group(raster, fonts, th, px + 12, py + 4, 336, 25, fcore.clamp_i(th.corner_radius, 3, 7), &seg_lbls, app.prefs_tab, app.hover_x, app.hover_y)
 
     // Calm Pin / Dock Toggle Button
     pnx := px + pw - 64
@@ -199,8 +199,10 @@ pub fn render_prefs_drawer(raster $&plat.SwRaster, fonts $&frend.FontContext, ap
 
     if app.prefs_tab == 0 {
         render_skin_studio_tab(raster, fonts, app, px, py, pw, ph)
-    } else {
+    } else if app.prefs_tab == 1 {
         render_editor_settings_tab(raster, fonts, app, px, py, pw, ph)
+    } else {
+        render_updates_tab(raster, fonts, app, px, py, pw, ph)
     }
 }
 
@@ -224,17 +226,24 @@ pub fn handle_prefs_click(app $&ForgeApp, mx int, my int, fonts &frend.FontConte
         app.needs_full_redraw = true
         << true
     }
-    if my >= py + 3 && my <= py + STUDIO_HDR_H - 2 && mx >= px + 12 && mx < px + 260 {
-        idx := seg_group_hit(mx, px + 12, 248, 2)
+    if my >= py + 3 && my <= py + STUDIO_HDR_H - 2 && mx >= px + 12 && mx < px + 348 {
+        idx := seg_group_hit(mx, px + 12, 336, 3)
         if idx >= 0 {
             app.prefs_tab = idx
             app.clear_studio_focus()
+            if idx == 2 {
+                app.upd.mirror_buf = app.cfg.update_mirror + ""
+                app.upd.has_backup = plat.updater_has_rollback_backup(&"")
+            }
             app.needs_full_redraw = true
         }
         << true
     }
     if app.prefs_tab == 0 {
         << handle_skin_studio_click(app, mx, my, px, py, pw, ph, fonts)
+    }
+    if app.prefs_tab == 2 {
+        << handle_updates_click(app, mx, my, px, py, pw, ph)
     }
 
     lx := px + STUDIO_PAD_X

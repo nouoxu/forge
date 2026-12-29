@@ -31,7 +31,7 @@ pub fn (a $&ForgeApp) handle_key_down(code int, mods int, fonts &frend.FontConte
     has_ctrl := (mods & fcore.MOD_CTRL) != 0
     has_shift := (mods & fcore.MOD_SHIFT) != 0
 
-    studio_focused := a.is_studio_text_focused()
+    studio_focused := a.is_studio_text_focused() || a.is_update_mirror_focused()
     find_focused := a.find_open && a.find_focus >= 0
     is_cmd_toggle := has_cmd && (
         code == 107 || code == 75 ||

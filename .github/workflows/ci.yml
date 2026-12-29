@@ -159,11 +159,12 @@ jobs:
           "./build/forge${{ matrix.ext }}" --headless --screenshot build/ci_shot.png main.xu
           python3 -c 'import pathlib; b = pathlib.Path("build/ci_shot.png").read_bytes(); assert b[:8] == b"\x89PNG\r\n\x1a\n" and len(b) > 10000, f"bad png ({len(b)} bytes)"'
 
-      - name: Run editor, workbench, and performance test suites
+      - name: Run editor, workbench, performance, and updater test suites
         run: |
           "$XU" run tests/editor_test.xu
           "$XU" run tests/workbench_test.xu
           "$XU" run tests/perf_test.xu
+          "$XU" run tests/updater_test.xu
 
       - name: Stage release package archive
         run: |

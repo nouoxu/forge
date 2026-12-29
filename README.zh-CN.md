@@ -17,14 +17,14 @@ Forge 严格遵循 10 包无环依赖 DAG（每个 `.xu` 文件 `< 800` 行，�
 
 1. `core/`：基础原语、`u8x16` SIMD 字节扫描、UTF-8 / UAX #11 东亚宽度 / UAX #29 字素感知视觉列换算、10 套内置精致皮肤（`obsidian-dark`、`paper-light`、`midnight-jade`、`warm-parchment`、`tokyo-night`、`catppuccin-mocha`、`dracula`、`nord`、`solarized-dark`、`gruvbox-dark`）、声明式 `.skin.xun` 自定义皮肤解析与序列化（`core/skin.xu`）、场景预设与 `config.xun` 无损往返解析序列化。
 2. `i18n/`：内置 `en-US`、`zh-CN`、`ja-JP` 三语界面字典。
-3. `platform/`：宿主原生窗口（`#window`）、Metal GPU 呈现器（`#gpu`，带软件回退）、PNG 无头导出（`#image/png`）、宿主文件系统与 `#os/exec` 工具执行，以及完全自包含的 XUOS Ring-3 `XuRing` + `XuDisplayD` ChaCha20-Poly1305 AEAD 输入 + VMO 零拷贝帧缓冲后端。
+3. `platform/`：宿主原生窗口（`#window`）、Metal GPU 呈现器（`#gpu`，带软件回退）、PNG 无头导出（`#image/png`）、宿主文件系统与 `#os/exec` 工具执行、经 SHA-256 校验的自更新引擎（`updater*.xu`），以及完全自包含的 XUOS Ring-3 `XuRing` + `XuDisplayD` ChaCha20-Poly1305 AEAD 输入 + VMO 零拷贝帧缓冲后端。
 4. `text/`：按行计数的 Piece Table（`orig_buf` + `add_buf` + 连续追加合并与自动压缩）、可合并撤销/重做历史（`EditHistory`）与多光标 `TextDocument`（括号/引号自动闭合、自动缩进、按词移动、缩进/反缩进、复制/删除/移动行与行注释切换）。
 5. `syntax/`：**30 种语言语法高亮引擎**（`Xu`、`XUN`、`C`、`C++`、`Rust`、`Go`、`Zig`、`Python`、`JavaScript`、`TypeScript`、`Java`、`Kotlin`、`C#`、`Swift`、`JSON/JSONC`、`YAML`、`TOML`、`Markdown`（含**围栏代码块内嵌高亮**）、`HTML/XML/SVG`、`CSS/SCSS/Less`、`SQL`、`Shell`、`Makefile/CMake`、`Lua`、`Ruby`、`PHP`、`Dockerfile`、`Diff/Patch`、`Assembly`、`GLSL/WGSL/Metal/HLSL`），支持跨行状态追踪（`/* ... */`、`<!-- ... -->`、Python `"""..."""`/`'''...'''`、Lua `--[[...]]`、Go/JS/TS 反引号多行字符串）、Shebang 自动识别、行注释切换及跨行括号匹配，并可通过命令面板（`Language: ...`）或 `--lang <name>` 手动切换。
 6. `search/`：区分大小写/全词匹配的文档查找、原子可撤销的全部替换与工作区递归搜索。
 7. `tools/`：带精确行列号的静态结构分析器、跳过字符串与注释的花括号感知格式化器，以及 `xu check` / `xu run` / `xu build` 编译器诊断解析与运行集成。
 8. `render/`：基于 `#ui/font` 的等宽 + 中日韩 CJK + UI + `XuIcons` 字体栈，渲染行号/相对行号/诊断圆点、缩进参考线、多光标选区、查找与括号匹配高亮、波浪下划线、可选代码缩略图（Minimap）及滚动条。
 9. `editor/`：可嵌入的 `EditorPane` 组件，管理文档、块注释缓存、搜索状态、滚动、双击选词/三击选行、快捷键和 JSON 诊断导出。
-10. `app/`：抗锯齿圆角与柔和阴影精修的多标签页工作台、统一矢量 + `XuIcons` 工具栏、侧边栏与标签栏无缝布局、左右分屏编辑、可折叠输出/问题面板（点击跳转）、浮动查找替换与跳转行、快速打开（`Cmd+P`）、模糊命令面板（`Cmd+Shift+P`）、通知横幅，以及双页签 **皮肤工坊 / 编辑器设置** 抽屉。
+10. `app/`：抗锯齿圆角与柔和阴影精修的多标签页工作台、统一矢量 + `XuIcons` 工具栏、侧边栏与标签栏无缝布局、左右分屏编辑、可折叠输出/问题面板（点击跳转）、浮动查找替换与跳转行、快速打开（`Cmd+P`）、模糊命令面板（`Cmd+Shift+P`）、通知横幅，以及三页签 **皮肤工坊 / 编辑器设置 / 版本更新** 抽屉。
 
 ## 皮肤自定义（`.skin.xun`）
 
@@ -42,6 +42,10 @@ Forge 内置 10 套主题皮肤，并在 [`skins/`](skins/) 目录附带 3 套�
 ./build/forge --generate-skin "#8B5CF6" --bg-style dots --bg-strength 55 main.xu
 ./build/forge --skin-studio --skin-tab palette main.xu
 ./build/forge --skin tokyo-night --export-skin my-skin.skin.xun
+./build/forge self-update --check          # 检查 GitHub Releases 更新（支持 --url <mirror>）
+./build/forge self-update                  # 下载并经 SHA-256 校验后原子自更新
+./build/forge self-update --rollback       # 回滚上一版本二进制 / .app 备份
+./build/forge --updates                    # 启动并直接打开「版本更新」页签
 ```
 
 ## 桌面应用安装与启动

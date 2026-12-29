@@ -20,3 +20,8 @@ Forge (`org.xulang.forge`) implements published text-buffer data structures, Uni
 6. **W3C CSS Color Module Level 4 (HSL Color Model)**:
    - W3C CSS Working Group, *CSS Color Module Level 4 — HSL Colors*: https://www.w3.org/TR/css-color-4/#the-hsl-notation
    - Applied in: `core/color_math.xu` (`rgb_to_hsl`, `hsl_to_rgb`, `generate_harmonized_skin`, `invert_skin_mode`).
+7. **Self-Update Verification, Archive & Versioning Standards**:
+   - NIST FIPS 180-4 (SHA-256): https://csrc.nist.gov/publications/detail/fips/180/4/final
+   - IETF RFC 8032 (Ed25519, optional `SHA256SUMS.txt.sig`): https://www.rfc-editor.org/rfc/rfc8032
+   - IETF RFC 1952 (GZIP), RFC 9110 (HTTP Semantics), POSIX.1-2001 tar, PKWARE ZIP APPNOTE, and Semantic Versioning 2.0.0.
+   - Applied in: `platform/updater.xu`, `platform/updater_host.xu`, `platform/updater_install.xu`.

@@ -17,14 +17,14 @@ Forge enforces a strict 10-package acyclic dependency DAG (`< 800` lines per `.x
 
 1. `core/`: Zero-GC primitives, `u8x16` SIMD byte scanner, UTF-8 / UAX #11 East Asian Width / UAX #29 grapheme-aware visual columns, 10 built-in curated skins (`obsidian-dark`, `paper-light`, `midnight-jade`, `warm-parchment`, `tokyo-night`, `catppuccin-mocha`, `dracula`, `nord`, `solarized-dark`, `gruvbox-dark`), declarative `.skin.xun` parser/serializer (`core/skin.xu`), named scene profiles, and lossless `config.xun` round-trip serialization.
 2. `i18n/`: Built-in `en-US`, `zh-CN`, and `ja-JP` localization catalog.
-3. `platform/`: Hosted desktop window (`#window`), Metal GPU swapchain presenter (`#gpu`) with software dirty-row fallback, PNG headless export (`#image/png`), hosted filesystem & `#os/exec` runner, and self-contained XUOS Ring-3 `XuRing` + `XuDisplayD` ChaCha20-Poly1305 AEAD input + VMO zero-copy framebuffer backend.
+3. `platform/`: Hosted desktop window (`#window`), Metal GPU swapchain presenter (`#gpu`) with software dirty-row fallback, PNG headless export (`#image/png`), hosted filesystem & `#os/exec` runner, SHA-256 verified self-updater (`updater*.xu`), and self-contained XUOS Ring-3 `XuRing` + `XuDisplayD` ChaCha20-Poly1305 AEAD input + VMO zero-copy framebuffer backend.
 4. `text/`: Line-indexed Piece Table (`orig_buf` + `add_buf` + piece list with sequential insert coalescing and automatic compaction), coalescing Undo/Redo `EditHistory`, and multi-cursor `TextDocument` with auto-close pairs, auto-indent, word motion, indent/dedent, line duplication/deletion/move, and comment toggling.
 5. `syntax/`: **30-language syntax highlighting engine** (`Xu`, `XUN`, `C`, `C++`, `Rust`, `Go`, `Zig`, `Python`, `JavaScript`, `TypeScript`, `Java`, `Kotlin`, `C#`, `Swift`, `JSON/JSONC`, `YAML`, `TOML`, `Markdown` with **embedded fenced code-block highlighting**, `HTML/XML/SVG`, `CSS/SCSS/Less`, `SQL`, `Shell`, `Makefile/CMake`, `Lua`, `Ruby`, `PHP`, `Dockerfile`, `Diff/Patch`, `Assembly`, `GLSL/WGSL/Metal/HLSL`) with multi-line state tracking (`/* ... */`, `<!-- ... -->`, Python `"""..."""`/`'''...'''`, Lua `--[[...]]`, Go/JS/TS backtick strings), shebang detection, comment toggling, and cross-line bracket matching. Override syntax manually via Command Palette (`Language: ...`) or `--lang <name>`.
 6. `search/`: Case-sensitive and whole-word in-buffer search, atomic undoable Replace All, and recursive workspace search.
 7. `tools/`: Structural syntax analyzer with exact line/column diagnostics, brace-aware formatter (ignoring braces inside strings and comments), and `xu check` / `xu run` / `xu build` integration with compiler diagnostic parsing.
 8. `render/`: `#ui/font` monospace + CJK + UI + `XuIcons` font stack, gutter (line numbers / relative numbers / diagnostic dots), indent guides, multi-cursor selection highlights, search & bracket highlights, diagnostic squiggles, optional code minimap, and scrollbar.
 9. `editor/`: Embeddable `EditorPane` widget managing document state, block-comment cache, search state, scrolling, double/triple-click selection, keyboard shortcuts, and JSON diagnostics export.
-10. `app/`: Multi-tab workbench with rounded anti-aliased chrome, unified vector + `XuIcons` toolbar, seamless sidebar-to-tabbar layout, horizontal split-pane editing, collapsible Output/Problems panel (click-to-jump), floating Find/Replace & Go-to-Line overlays, Quick Open (`Cmd+P`), Fuzzy Command Palette (`Cmd+Shift+P`), toast notifications, and a 2-tab docked Studio Drawer (**Skin Studio** + **Editor Settings**).
+10. `app/`: Multi-tab workbench with rounded anti-aliased chrome, unified vector + `XuIcons` toolbar, seamless sidebar-to-tabbar layout, horizontal split-pane editing, collapsible Output/Problems panel (click-to-jump), floating Find/Replace & Go-to-Line overlays, Quick Open (`Cmd+P`), Fuzzy Command Palette (`Cmd+Shift+P`), toast notifications, and a 3-tab docked Studio Drawer (**Skin Studio** + **Editor Settings** + **Updates**).
 
 ## Skin Customization (`.skin.xun`)
 
@@ -42,6 +42,10 @@ CLI helpers:
 ./build/forge --generate-skin "#8B5CF6" --bg-style dots --bg-strength 55 main.xu
 ./build/forge --skin-studio --skin-tab palette main.xu
 ./build/forge --skin tokyo-night --export-skin my-skin.skin.xun
+./build/forge self-update --check          # Check GitHub Releases (or --url <mirror>)
+./build/forge self-update                  # SHA-256 verified atomic self-update
+./build/forge self-update --rollback       # Restore previous binary / .app backup
+./build/forge --updates                    # Open Studio Drawer on Updates tab
 ```
 
 ## Desktop App Installation & Launch

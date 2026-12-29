@@ -50,6 +50,8 @@ pub struct ForgeConfig {
     pub cursor_blink bool
     pub trim_trailing_whitespace bool
     pub final_newline bool
+    pub update_mirror string
+    pub auto_check_updates bool
     pub locale_tag string
     pub custom_bg int
     pub custom_fg int
@@ -115,6 +117,8 @@ pub fn config_default() ForgeConfig {
         cursor_blink: true,
         trim_trailing_whitespace: false,
         final_newline: true,
+        update_mirror: "",
+        auto_check_updates: false,
         locale_tag: "zh-CN",
         custom_bg: -1,
         custom_fg: -1,
@@ -380,6 +384,13 @@ pub fn parse_config_xun(raw &string) ForgeConfig {
         else if key == "cursor_blink" { cfg.cursor_blink = parse_bool_val(&vlow, true) }
         else if key == "trim_trailing_whitespace" { cfg.trim_trailing_whitespace = parse_bool_val(&vlow, false) }
         else if key == "final_newline" { cfg.final_newline = parse_bool_val(&vlow, true) }
+        else if key == "update_mirror" || key == "update-mirror" {
+            if vlow == "reset" || vlow == "default" || vlow == "none" { cfg.update_mirror = "" }
+            else { cfg.update_mirror = strings.trim_space(&val) }
+        }
+        else if key == "auto_check_updates" || key == "auto-check-updates" {
+            cfg.auto_check_updates = parse_bool_val(&vlow, false)
+        }
         else if key == "locale" { if val.len > 0 { cfg.locale_tag = val } }
         else if key == "custom_bg" {
             $rgb := -1
@@ -502,6 +513,8 @@ pub fn serialize_config_xun(cfg &ForgeConfig) string {
     o = o + "cursor_blink = " + sel_s(cfg.cursor_blink, "true", "false") + "\n"
     o = o + "trim_trailing_whitespace = " + sel_s(cfg.trim_trailing_whitespace, "true", "false") + "\n"
     o = o + "final_newline = " + sel_s(cfg.final_newline, "true", "false") + "\n"
+    if cfg.update_mirror.len > 0 { o = o + "update_mirror = \"" + cfg.update_mirror + "\"\n" }
+    o = o + "auto_check_updates = " + sel_s(cfg.auto_check_updates, "true", "false") + "\n"
     o = o + "locale = \"" + cfg.locale_tag + "\"\n"
     for ri in 0:cfg.recent_workspaces.len {
         if cfg.recent_workspaces[ri].len > 0 {

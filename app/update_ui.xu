@@ -1,0 +1,406 @@
+@forge/app
+
+fcore #forge/core
+fi18n #forge/i18n
+plat #forge/platform
+frend #forge/render
+#strings
+
+pub const UPD_UI_IDLE = 0
+pub const UPD_UI_CHECKING = 1
+pub const UPD_UI_UP_TO_DATE = 2
+pub const UPD_UI_AVAILABLE = 3
+pub const UPD_UI_INSTALLING = 4
+pub const UPD_UI_INSTALLED = 5
+pub const UPD_UI_ROLLING_BACK = 6
+pub const UPD_UI_ROLLED_BACK = 7
+pub const UPD_UI_ERROR = 8
+
+pub const UPD_BODY_Y = 54
+pub const UPD_CARD_H = 148
+pub const UPD_BTN_Y = 180
+pub const UPD_BTN_H = 28
+pub const UPD_MIRROR_Y = 252
+pub const UPD_AUTO_Y = 290
+pub const UPD_CLI_Y = 356
+
+pub struct UpdateUiState {
+    pub task plat.UpdateTaskHost
+    pub state int
+    pub silent_check bool
+    pub has_info bool
+    pub info plat.UpdateInfo
+    pub result plat.UpdateApplyResult
+    pub status_detail string
+    pub mirror_buf string
+    pub mirror_focus bool
+    pub has_backup bool
+}
+
+pub fn update_ui_default(cfg &fcore.ForgeConfig) UpdateUiState {
+    << UpdateUiState{
+        task: plat.update_task_new(),
+        state: UPD_UI_IDLE,
+        silent_check: false,
+        has_info: false,
+        info: plat.empty_update_info(),
+        result: plat.empty_update_apply_result(),
+        status_detail: "",
+        mirror_buf: cfg.update_mirror + "",
+        mirror_focus: false,
+        has_backup: plat.updater_has_rollback_backup(&"")
+    }
+}
+
+pub fn (a &ForgeApp) is_update_mirror_focused() bool {
+    << a.prefs_open && a.prefs_tab == 2 && a.upd.mirror_focus
+}
+
+pub fn (a $&ForgeApp) start_update_check(silent bool) {
+    if plat.platform_is_xuos() {
+        a.upd.state = UPD_UI_ERROR
+        a.upd.status_detail = fi18n.tr(a.locale, "forge.upd_xuos_note")
+        a.needs_full_redraw = true
+        <<
+    }
+    if a.upd.task.busy { << }
+    mirror := a.cfg.update_mirror + ""
+    if plat.update_task_start_check($&a.upd.task, &mirror, false) {
+        a.upd.state = UPD_UI_CHECKING
+        a.upd.silent_check = silent
+        a.upd.status_detail = ""
+        a.needs_full_redraw = true
+    }
+}
+
+pub fn (a $&ForgeApp) start_update_install(force bool) {
+    if plat.platform_is_xuos() {
+        a.upd.state = UPD_UI_ERROR
+        a.upd.status_detail = fi18n.tr(a.locale, "forge.upd_xuos_note")
+        a.needs_full_redraw = true
+        <<
+    }
+    if a.upd.task.busy { << }
+    mirror := a.cfg.update_mirror + ""
+    if plat.update_task_start_apply($&a.upd.task, &mirror, force, false) {
+        a.upd.state = UPD_UI_INSTALLING
+        a.upd.silent_check = false
+        a.upd.status_detail = ""
+        a.needs_full_redraw = true
+    }
+}
+
+pub fn (a $&ForgeApp) start_update_rollback() {
+    if plat.platform_is_xuos() {
+        a.upd.state = UPD_UI_ERROR
+        a.upd.status_detail = fi18n.tr(a.locale, "forge.upd_xuos_note")
+        a.needs_full_redraw = true
+        <<
+    }
+    if a.upd.task.busy { << }
+    if plat.update_task_start_rollback($&a.upd.task) {
+        a.upd.state = UPD_UI_ROLLING_BACK
+        a.upd.silent_check = false
+        a.upd.status_detail = ""
+        a.needs_full_redraw = true
+    }
+}
+
+pub fn (a $&ForgeApp) apply_update_mirror_buf() {
+    trimmed := strings.trim_space(&a.upd.mirror_buf)
+    if trimmed.len == 0 {
+        a.cfg.update_mirror = ""
+        a.upd.mirror_buf = ""
+        a.upd.mirror_focus = false
+        _ := plat.platform_save_config(&a.cfg)
+        a.show_toast(fi18n.tr(a.locale, "forge.tab_updates"), "github:" + plat.GITHUB_REPO)
+        a.needs_full_redraw = true
+        <<
+    }
+    $err := ""
+    if !plat.updater_validate_url(&trimmed, false, $&err) {
+        a.show_toast(fi18n.tr(a.locale, "forge.upd_failed"), err)
+        a.needs_full_redraw = true
+        <<
+    }
+    a.cfg.update_mirror = trimmed + ""
+    a.upd.mirror_buf = trimmed + ""
+    a.upd.mirror_focus = false
+    _ := plat.platform_save_config(&a.cfg)
+    a.show_toast(fi18n.tr(a.locale, "forge.tab_updates"), trimmed)
+    a.needs_full_redraw = true
+}
+
+pub fn (a $&ForgeApp) poll_update_events() bool {
+    if !a.upd.task.busy { << false }
+    ev := plat.update_task_poll($&a.upd.task)
+    if ev.kind == plat.UPD_EV_NONE { << false }
+    loc := a.locale
+    if ev.kind == plat.UPD_EV_CHECK_OK {
+        a.upd.info = plat.clone_update_info(&ev.info)
+        a.upd.has_info = true
+        a.upd.has_backup = plat.updater_has_rollback_backup(&"")
+        if ev.info.update_available {
+            a.upd.state = UPD_UI_AVAILABLE
+            a.upd.status_detail = "v" + ev.info.latest_version + " · " + ev.info.archive_name
+            a.show_toast(fi18n.tr(loc, "forge.upd_available"), "v" + ev.info.latest_version + " (" + ev.info.target + ")")
+        } else {
+            a.upd.state = UPD_UI_UP_TO_DATE
+            a.upd.status_detail = "v" + ev.info.latest_version + " · " + ev.info.source
+            if !a.upd.silent_check {
+                a.show_toast(fi18n.tr(loc, "forge.upd_up_to_date"), "Forge v" + ev.info.latest_version)
+            }
+        }
+    } else if ev.kind == plat.UPD_EV_CHECK_ERR {
+        a.upd.state = UPD_UI_ERROR
+        a.upd.status_detail = ev.error_msg + ""
+        if !a.upd.silent_check {
+            a.show_toast(fi18n.tr(loc, "forge.upd_failed"), ev.error_msg)
+        }
+    } else if ev.kind == plat.UPD_EV_APPLY_OK {
+        a.upd.result = plat.clone_update_apply_result(&ev.result)
+        a.upd.state = UPD_UI_INSTALLED
+        a.upd.has_backup = plat.updater_has_rollback_backup(&"")
+        a.upd.status_detail = "v" + ev.result.from_version + " -> v" + ev.result.to_version
+        a.show_toast(fi18n.tr(loc, "forge.upd_installed"), "v" + ev.result.to_version)
+    } else if ev.kind == plat.UPD_EV_APPLY_ERR {
+        a.upd.state = UPD_UI_ERROR
+        a.upd.status_detail = ev.error_msg + ""
+        a.show_toast(fi18n.tr(loc, "forge.upd_failed"), ev.error_msg)
+    } else if ev.kind == plat.UPD_EV_ROLLBACK_OK {
+        a.upd.state = UPD_UI_ROLLED_BACK
+        a.upd.status_detail = ev.restored_path + ""
+        a.upd.has_backup = plat.updater_has_rollback_backup(&"")
+        a.show_toast(fi18n.tr(loc, "forge.upd_rolled_back"), ev.restored_path)
+    } else if ev.kind == plat.UPD_EV_ROLLBACK_ERR {
+        a.upd.state = UPD_UI_ERROR
+        a.upd.status_detail = ev.error_msg + ""
+        a.show_toast(fi18n.tr(loc, "forge.upd_failed"), ev.error_msg)
+    }
+    a.upd.silent_check = false
+    a.needs_full_redraw = true
+    << true
+}
+
+fn upd_status_copy(loc int, st int) string {
+    if st == UPD_UI_CHECKING { << fi18n.tr(loc, "forge.upd_checking") }
+    if st == UPD_UI_UP_TO_DATE { << fi18n.tr(loc, "forge.upd_up_to_date") }
+    if st == UPD_UI_AVAILABLE { << fi18n.tr(loc, "forge.upd_available") }
+    if st == UPD_UI_INSTALLING { << fi18n.tr(loc, "forge.upd_installing") }
+    if st == UPD_UI_INSTALLED { << fi18n.tr(loc, "forge.upd_installed") }
+    if st == UPD_UI_ROLLING_BACK { << fi18n.tr(loc, "forge.upd_rolling_back") }
+    if st == UPD_UI_ROLLED_BACK { << fi18n.tr(loc, "forge.upd_rolled_back") }
+    if st == UPD_UI_ERROR { << fi18n.tr(loc, "forge.upd_failed") }
+    << fi18n.tr(loc, "forge.upd_idle")
+}
+
+pub fn render_updates_tab(raster $&plat.SwRaster, fonts $&frend.FontContext, app &ForgeApp, px int, py int, pw int, ph int) {
+    th := &app.theme
+    bdr := fcore.effective_border_rgb(th)
+    div_c := fcore.blend_rgb(bdr, th.elevated_bg, 155)
+    lx := px + STUDIO_PAD_X
+    bw := pw - STUDIO_PAD_X * 2
+    by := py + UPD_BODY_Y
+    cr := fcore.clamp_i(th.corner_radius, 3, 8)
+    btn_r := fcore.clamp_i(th.corner_radius, 2, 6)
+    loc := app.locale
+    is_xuos := plat.platform_is_xuos()
+    busy := app.upd.task.busy
+    can_install := !is_xuos && !busy && app.upd.has_info && app.upd.info.update_available
+    can_rollback := !is_xuos && !busy && app.upd.has_backup
+
+    // Section 1: Version Card
+    raster.fill_rounded_rect(lx, by, bw, UPD_CARD_H, cr, th.surface_bg)
+    raster.draw_rounded_border(lx, by, bw, UPD_CARD_H, cr, bdr)
+
+    hdr := fi18n.tr(loc, "forge.upd_title")
+    _ := fonts.draw_ui_text_cy(raster, lx + 12, by + 10, 18, 11.0, th.muted_rgb, 240, true, &hdr, lx + 10, by + 6, lx + bw - 12, by + 30)
+
+    ver_s := "Forge v" + fcore.FORGE_VERSION
+    _ := fonts.draw_ui_text_cy(raster, lx + 12, by + 34, 28, 18.0, th.fg_rgb, 255, true, &ver_s, lx + 10, by + 30, lx + bw - 120, by + 66)
+
+    $tgt_s := plat.updater_current_target_triple()
+    if plat.updater_is_macos_app_bundle() { tgt_s = tgt_s + " · .app" }
+    tw := fonts.mono_text_width(10.0, &tgt_s) + 14
+    tx := lx + bw - 12 - tw
+    raster.fill_rounded_rect(tx, by + 38, tw, 20, 4, fcore.blend_rgb(th.accent_rgb, th.elevated_bg, 30))
+    raster.draw_rounded_border(tx, by + 38, tw, 20, 4, fcore.blend_rgb(th.accent_rgb, bdr, 120))
+    _ := fonts.draw_mono_text_cy(raster, tx + 7, by + 38, 20, 10.0, th.fg_rgb, 245, false, &tgt_s, tx + 2, by + 38, tx + tw - 2, by + 58)
+
+    st_s := upd_status_copy(loc, app.upd.state)
+    $st_col := th.fg_rgb
+    if app.upd.state == UPD_UI_AVAILABLE || app.upd.state == UPD_UI_INSTALLED { st_col = th.accent_rgb }
+    else if app.upd.state == UPD_UI_ERROR { st_col = 0xEF4444 }
+    else if app.upd.state == UPD_UI_UP_TO_DATE || app.upd.state == UPD_UI_ROLLED_BACK { st_col = fcore.XU_SUCCESS }
+    _ := fonts.draw_ui_text_cy(raster, lx + 12, by + 72, 20, 12.0, st_col, 250, true, &st_s, lx + 10, by + 70, lx + bw - 12, by + 94)
+
+    $det := app.upd.status_detail + ""
+    if is_xuos {
+        det = fi18n.tr(loc, "forge.upd_xuos_note")
+    } else if det.len == 0 {
+        $src := "github:" + plat.GITHUB_REPO
+        if app.cfg.update_mirror.len > 0 { src = app.cfg.update_mirror + "" }
+        det = src
+    }
+    det_disp := fcore.truncate_left_ellipsis(&det, 52)
+    _ := fonts.draw_mono_text_cy(raster, lx + 12, by + 96, 18, 10.0, th.muted_rgb, 235, false, &det_disp, lx + 10, by + 94, lx + bw - 12, by + 118)
+
+    // Action buttons inside card (row at by + 126? Let's place just below card header at UPD_BTN_Y)
+    sec_s := fi18n.tr(loc, "forge.upd_sec_note")
+    _ := fonts.draw_ui_text_cy(raster, lx + 12, by + 120, 18, 10.0, th.muted_rgb, 200, false, &sec_s, lx + 10, by + 118, lx + bw - 12, by + 142)
+
+    // Buttons row
+    gap := 8
+    bw3 := (bw - gap * 2) / 3
+    draw_tonal_btn(raster, fonts, th, lx, by + UPD_BTN_Y - 16, bw3, UPD_BTN_H, btn_r, fi18n.tr(loc, "forge.upd_check"), !is_xuos && !busy, app.hover_x, app.hover_y)
+    draw_primary_btn(raster, fonts, th, lx + bw3 + gap, by + UPD_BTN_Y - 16, bw3, UPD_BTN_H, btn_r, fi18n.tr(loc, "forge.upd_install"), can_install, app.hover_x, app.hover_y)
+    draw_tonal_btn(raster, fonts, th, lx + (bw3 + gap) * 2, by + UPD_BTN_Y - 16, bw - (bw3 + gap) * 2, UPD_BTN_H, btn_r, fi18n.tr(loc, "forge.upd_rollback"), can_rollback, app.hover_x, app.hover_y)
+
+    raster.fill_rect(lx, by + 212, bw, 1, div_c)
+
+    // Section 2: Mirror URL & Startup Auto-Check
+    mlbl := fi18n.tr(loc, "forge.upd_mirror_lbl")
+    _ := fonts.draw_ui_text_cy(raster, lx, by + 226, 20, 11.5, th.fg_rgb, 245, true, &mlbl, lx, by + 224, lx + bw, by + 248)
+    inp_w := bw - 88
+    draw_input_box(raster, fonts, th, lx, by + UPD_MIRROR_Y, inp_w, 28, btn_r, &app.upd.mirror_buf, fi18n.tr(loc, "forge.upd_mirror_ph"), app.upd.mirror_focus, true)
+    draw_tonal_btn(raster, fonts, th, lx + inp_w + 8, by + UPD_MIRROR_Y, 80, 28, btn_r, fi18n.tr(loc, "forge.upd_mirror_apply"), !is_xuos, app.hover_x, app.hover_y)
+
+    draw_toggle_chip(raster, fonts, th, lx, by + UPD_AUTO_Y, bw, 28, btn_r, app.cfg.auto_check_updates, fi18n.tr(loc, "forge.upd_auto_check"), app.hover_x, app.hover_y)
+
+    raster.fill_rect(lx, by + 336, bw, 1, div_c)
+
+    // Section 3: CLI helper
+    clbl := fi18n.tr(loc, "forge.upd_cli_hdr")
+    _ := fonts.draw_ui_text_cy(raster, lx, by + UPD_CLI_Y - 6, 20, 11.5, th.fg_rgb, 245, true, &clbl, lx, by + UPD_CLI_Y - 8, lx + bw - 110, by + UPD_CLI_Y + 16)
+    cli_box_y := by + UPD_CLI_Y + 22
+    raster.fill_rounded_rect(lx, cli_box_y, bw, 58, cr, th.surface_bg)
+    raster.draw_rounded_border(lx, cli_box_y, bw, 58, cr, bdr)
+    c1 := "forge self-update --check"
+    c2 := "forge self-update --rollback"
+    _ := fonts.draw_mono_text_cy(raster, lx + 12, cli_box_y + 8, 20, 10.5, th.fg_rgb, 240, false, &c1, lx + 10, cli_box_y + 6, lx + bw - 120, cli_box_y + 30)
+    _ := fonts.draw_mono_text_cy(raster, lx + 12, cli_box_y + 30, 20, 10.5, th.muted_rgb, 230, false, &c2, lx + 10, cli_box_y + 28, lx + bw - 120, cli_box_y + 52)
+    draw_tonal_btn(raster, fonts, th, lx + bw - 114, cli_box_y + 15, 102, 28, btn_r, fi18n.tr(loc, "forge.upd_copy_cli"), true, app.hover_x, app.hover_y)
+
+    // Footer: Save config.xun
+    fy := py + ph - STUDIO_FOOTER_OFF
+    raster.fill_rect(lx, fy - 10, bw, 1, div_c)
+    save_lbl := fcore.sel_s(app.prefs_saved_flash, fi18n.tr(loc, "forge.saved_ok"), fi18n.tr(loc, "forge.save_cfg"))
+    draw_primary_btn(raster, fonts, th, lx, fy, bw, STUDIO_FOOTER_H, cr, save_lbl, true, app.hover_x, app.hover_y)
+}
+
+pub fn handle_updates_click(app $&ForgeApp, mx int, my int, px int, py int, pw int, ph int) bool {
+    lx := px + STUDIO_PAD_X
+    bw := pw - STUDIO_PAD_X * 2
+    by := py + UPD_BODY_Y
+    btn_y := by + UPD_BTN_Y - 16
+    if my >= btn_y && my < btn_y + UPD_BTN_H {
+        gap := 8
+        bw3 := (bw - gap * 2) / 3
+        if mx >= lx && mx < lx + bw3 {
+            app.start_update_check(false)
+        } else if mx >= lx + bw3 + gap && mx < lx + bw3 * 2 + gap {
+            if app.upd.has_info && app.upd.info.update_available {
+                app.start_update_install(false)
+            }
+        } else if mx >= lx + (bw3 + gap) * 2 && mx <= lx + bw {
+            if app.upd.has_backup {
+                app.start_update_rollback()
+            }
+        }
+        app.upd.mirror_focus = false
+        << true
+    }
+
+    if my >= by + UPD_MIRROR_Y && my < by + UPD_MIRROR_Y + 28 {
+        inp_w := bw - 88
+        if mx >= lx && mx < lx + inp_w {
+            app.upd.mirror_focus = true
+            app.needs_full_redraw = true
+        } else if mx >= lx + inp_w + 8 && mx <= lx + bw {
+            app.apply_update_mirror_buf()
+        }
+        << true
+    }
+
+    app.upd.mirror_focus = false
+    if my >= by + UPD_AUTO_Y && my < by + UPD_AUTO_Y + 28 {
+        if !plat.platform_is_xuos() {
+            app.cfg.auto_check_updates = !app.cfg.auto_check_updates
+            app.prefs_saved_flash = false
+            app.needs_full_redraw = true
+        }
+        << true
+    }
+
+    cli_box_y := by + UPD_CLI_Y + 22
+    if my >= cli_box_y + 15 && my < cli_box_y + 43 && mx >= lx + bw - 114 && mx <= lx + bw - 12 {
+        cmd := "forge self-update"
+        _ := plat.host_clipboard_set(&cmd)
+        app.show_toast(fi18n.tr(app.locale, "forge.upd_cli_hdr"), cmd)
+        << true
+    }
+
+    fy := py + ph - STUDIO_FOOTER_OFF
+    if my >= fy && my <= fy + STUDIO_FOOTER_H && mx >= lx && mx <= lx + bw {
+        _ := app.save_user_config()
+        << true
+    }
+    << true
+}
+
+pub fn handle_updates_text(a $&ForgeApp, text &string) bool {
+    if !a.is_update_mirror_focused() { << false }
+    $mb := a.upd.mirror_buf + ""
+    for i in 0:text.len {
+        b := (*text)[i] & 255
+        if b >= 32 && b < 127 && mb.len < 256 {
+            mb.push_byte(b)
+        }
+    }
+    a.upd.mirror_buf = mb + ""
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn handle_updates_key(a $&ForgeApp, code int, mods int) bool {
+    if !a.is_update_mirror_focused() { << false }
+    has_cmd := (mods & (fcore.MOD_CMD | fcore.MOD_CTRL)) != 0
+    if code == 27 {
+        a.upd.mirror_focus = false
+        a.needs_full_redraw = true
+        << true
+    }
+    if code == 13 || code == 10 {
+        a.apply_update_mirror_buf()
+        << true
+    }
+    if has_cmd && (code == 118 || code == 86) {
+        clip := plat.host_clipboard_get()
+        pasted := clean_single_line_paste(&clip, 256)
+        if pasted.len > 0 {
+            a.upd.mirror_buf = a.upd.mirror_buf + pasted
+            a.needs_full_redraw = true
+        }
+        << true
+    }
+    if has_cmd && (code == 99 || code == 67) {
+        _ := plat.host_clipboard_set(&a.upd.mirror_buf)
+        << true
+    }
+    if has_cmd && (code == 8 || code == 127) {
+        a.upd.mirror_buf = ""
+        a.needs_full_redraw = true
+        << true
+    }
+    if code == 8 || code == 127 {
+        a.upd.mirror_buf = utf8_pop_char(&a.upd.mirror_buf)
+        a.needs_full_redraw = true
+        << true
+    }
+    if !has_cmd && code >= 32 && code < 127 && a.upd.mirror_buf.len < 256 {
+        a.upd.mirror_buf = a.upd.mirror_buf + fcore.ascii_char(code)
+        a.needs_full_redraw = true
+        << true
+    }
+    << true
+}

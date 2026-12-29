@@ -49,6 +49,10 @@ pub fn palette_all_actions() []PaletteAction {
         PaletteAction{id: "scrollbar:classic", label: "Scrollbar: Classic Track", hint: "Surface"},
         PaletteAction{id: "scrollbar:hidden", label: "Scrollbar: Hidden", hint: "Surface"},
         PaletteAction{id: "open_prefs", label: "Open Editor Settings", hint: plat.platform_shortcut(",")},
+        PaletteAction{id: "open_updates", label: "Open Software Updates Panel", hint: "Update"},
+        PaletteAction{id: "check_updates", label: "Check for Updates (SHA-256 Verified)", hint: "Update"},
+        PaletteAction{id: "install_update", label: "Download & Install Latest Update", hint: "Update"},
+        PaletteAction{id: "rollback_update", label: "Rollback Previous Update Backup", hint: "Update"},
         PaletteAction{id: "open_config", label: "Edit User Configuration (config.xun)", hint: "Config"},
         PaletteAction{id: "toggle_sidebar", label: "Toggle File Explorer Sidebar", hint: plat.platform_shortcut("B")},
         PaletteAction{id: "toggle_output", label: "Toggle Output / Problems Panel", hint: plat.platform_shortcut("J")},
@@ -284,6 +288,23 @@ pub fn execute_palette_action(a $&ForgeApp, act_id &string) {
     } else if *act_id == "open_prefs" {
         a.prefs_open = true
         a.prefs_tab = 1
+    } else if *act_id == "open_updates" {
+        a.prefs_open = true
+        a.prefs_tab = 2
+        a.upd.mirror_buf = a.cfg.update_mirror + ""
+        a.upd.has_backup = plat.updater_has_rollback_backup(&"")
+    } else if *act_id == "check_updates" {
+        a.prefs_open = true
+        a.prefs_tab = 2
+        a.start_update_check(false)
+    } else if *act_id == "install_update" {
+        a.prefs_open = true
+        a.prefs_tab = 2
+        a.start_update_install(false)
+    } else if *act_id == "rollback_update" {
+        a.prefs_open = true
+        a.prefs_tab = 2
+        a.start_update_rollback()
     } else if *act_id == "toggle_sidebar" {
         a.sidebar_open = !a.sidebar_open
         a.cfg.show_sidebar = a.sidebar_open

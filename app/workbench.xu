@@ -73,6 +73,7 @@ pub struct ForgeApp {
     pub prefs_open bool
     pub prefs_tab int
     pub prefs_saved_flash bool
+    pub upd UpdateUiState
     pub skin_subtab int
     pub skin_group int
     pub skin_hsl_mode bool
@@ -130,6 +131,7 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
     th := fcore.resolve_effective_theme(&cfg)
     loc := fi18n.parse_locale_tag(&cfg.locale_tag)
     init_sb_open := cfg.show_sidebar && cfg.chrome_style != fcore.CHROME_ZEN
+    init_upd := update_ui_default(&cfg)
     $app := ForgeApp{
         width: fcore.clamp_i(w, 640, 8192),
         height: fcore.clamp_i(h, 400, 8192),
@@ -184,6 +186,7 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         prefs_open: false,
         prefs_tab: 0,
         prefs_saved_flash: false,
+        upd: init_upd,
         skin_subtab: 0,
         skin_group: 0,
         skin_hsl_mode: true,
@@ -266,6 +269,7 @@ pub fn (a $&ForgeApp) clear_studio_focus() {
     a.skin_hex_focus = false
     a.skin_name_focus = false
     a.skin_bg_focus = false
+    a.upd.mirror_focus = false
     a.skin_drag_target = -1
 }
 
@@ -678,6 +682,7 @@ pub fn (a $&ForgeApp) tick() bool {
         a.toast_ticks -= 1
         if a.toast_ticks == 0 { dirty = true }
     }
+    if a.poll_update_events() { dirty = true }
     if a.cfg.cursor_blink && a.window_focused {
         a.blink_tick += 1
         if a.blink_tick >= 65 {
@@ -690,108 +695,4 @@ pub fn (a $&ForgeApp) tick() bool {
         dirty = true
     }
     << dirty
-}
-
-pub fn (a &ForgeApp) ime_caret_rect(fonts $&frend.FontContext, out_x $&int, out_y $&int, out_w $&int, out_h $&int) {
-    if a.ws_modal.open {
-        ws_modal_ime_caret(a, fonts, out_x, out_y, out_w, out_h)
-        <<
-    }
-    if a.save_as_open {
-        $sx := 0
-        $sy := 0
-        $sw := 0
-        $sh := 0
-        save_as_modal_bounds(a.width, a.height, $&sx, $&sy, $&sw, $&sh)
-        tw := fonts.ui_text_width(11.0, &a.save_as_buf)
-        *out_x = fcore.clamp_i(sx + 24 + tw, sx + 20, sx + sw - 24)
-        *out_y = sy + 74
-        *out_w = 2
-        *out_h = 18
-        <<
-    }
-    if a.palette_open || a.quick_open {
-        $px := 0
-        $py := 0
-        $pw := 0
-        $ph := 0
-        modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
-        q := fcore.sel_s(a.palette_open, "> " + a.palette_query, a.quick_query + "")
-        tw := fonts.ui_text_width(12.0, &q)
-        *out_x = fcore.clamp_i(px + 22 + tw, px + 16, px + pw - 20)
-        *out_y = py + 50
-        *out_w = 2
-        *out_h = 18
-        <<
-    }
-    if a.find_open && a.find_focus >= 0 {
-        $bx := 0
-        $by := 0
-        $bw := 0
-        find_bar_origin(a, $&bx, $&by, $&bw)
-        ry := fcore.sel_i(a.find_focus == 1 && a.replace_open, by + 48, by + 13)
-        q := fcore.sel_s(a.find_focus == 1 && a.replace_open, a.replace_query + "", a.find_query + "")
-        tw := fonts.ui_text_width(11.0, &q)
-        *out_x = fcore.clamp_i(bx + 38 + tw, bx + 34, bx + bw - 80)
-        *out_y = ry
-        *out_w = 2
-        *out_h = 18
-        <<
-    }
-    if a.goto_open {
-        work_right := a.width - a.effective_studio_dock_w()
-        gx0 := fcore.max_i(12, work_right - 296)
-        gy0 := a.chrome_top_height() + 14
-        tw := fonts.ui_text_width(11.0, &a.goto_buf)
-        *out_x = gx0 + 84 + tw
-        *out_y = gy0
-        *out_w = 2
-        *out_h = 18
-        <<
-    }
-    if a.is_studio_text_focused() {
-        $px := 0
-        $py := 0
-        $pw := 0
-        $ph := 0
-        prefs_panel_bounds_for_app(a, $&px, $&py, $&pw, $&ph)
-        lx := px + STUDIO_PAD_X
-        by := py + STUDIO_BODY_Y
-        if a.skin_name_focus {
-            *out_x = lx + 10 + fonts.ui_text_width(11.5, &a.skin_name_buf)
-            *out_y = by + PRESET_NAME_Y + 6
-        } else if a.skin_bg_focus {
-            *out_x = lx + 8 + fonts.ui_text_width(11.0, &a.skin_bg_buf)
-            *out_y = by + SURF_IMG_Y + 5
-        } else {
-            *out_x = lx + 122 + fonts.ui_text_width(11.0, &a.skin_hex_buf)
-            *out_y = by + PAL_CTRL_Y + 5
-        }
-        *out_w = 2
-        *out_h = 18
-        <<
-    }
-    pi := a.active_pane_index()
-    if pi >= 0 {
-        pane := &a.panes[pi]
-        ch := fcore.max_i(12, fonts.cell_h)
-        cw := fcore.max_i(6, fonts.cell_w)
-        $pr := 0
-        $pc := 0
-        pane.doc.primary_line_col($&pr, $&pc)
-        $vr := 0
-        $vc := 0
-        frend.caret_visual_row_col(&pane.doc, &a.cfg, &a.theme, &pane.viewport, cw, pane.scroll_y, pr, pc, $&vr, $&vc)
-        sx_eff := fcore.sel_i(a.cfg.word_wrap, 0, pane.scroll_x)
-        ox := frend.code_origin_x(&pane.viewport, &a.cfg, pane.doc.line_count(), cw) - sx_eff
-        *out_x = fcore.clamp_i(ox + vc * cw, pane.viewport.x, pane.viewport.x + pane.viewport.w)
-        *out_y = fcore.clamp_i(pane.viewport.y + frend.vp_pad_y(&pane.viewport) + vr * ch, pane.viewport.y, pane.viewport.y + pane.viewport.h)
-        *out_w = cw
-        *out_h = ch
-        <<
-    }
-    *out_x = 0
-    *out_y = 0
-    *out_w = 2
-    *out_h = 16
 }

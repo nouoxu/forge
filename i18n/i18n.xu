@@ -186,6 +186,28 @@ pub fn tr(loc int, key string) string {
     if key == "forge.saved_ok" { << tr3(loc, "Saved", "已保存配置", "保存済み") }
     if key == "forge.tab_skins" { << tr3(loc, "Skin Studio", "皮肤工坊", "スキン") }
     if key == "forge.tab_editor" { << tr3(loc, "Editor", "编辑器设置", "エディタ") }
+    if key == "forge.tab_updates" { << tr3(loc, "Updates", "版本更新", "更新") }
+    if key == "forge.upd_title" { << tr3(loc, "Software Updates (SHA-256 Verified)", "软件更新（SHA-256 校验）", "ソフトウェア更新 (SHA-256 検証)") }
+    if key == "forge.upd_check" { << tr3(loc, "Check Updates", "检查更新", "更新を確認") }
+    if key == "forge.upd_install" { << tr3(loc, "Download & Install", "下载并更新", "今すぐ更新") }
+    if key == "forge.upd_rollback" { << tr3(loc, "Rollback Previous", "回滚上一版本", "前バージョンに戻す") }
+    if key == "forge.upd_checking" { << tr3(loc, "Checking for updates...", "正在检查新版本...", "更新を確認中...") }
+    if key == "forge.upd_installing" { << tr3(loc, "Downloading & verifying SHA-256...", "正在下载并校验 SHA-256 更新包...", "ダウンロード・SHA-256 検証中...") }
+    if key == "forge.upd_rolling_back" { << tr3(loc, "Restoring previous backup...", "正在恢复备份版本...", "バックアップを復元中...") }
+    if key == "forge.upd_up_to_date" { << tr3(loc, "Up to date", "已是最新版本", "最新バージョンです") }
+    if key == "forge.upd_available" { << tr3(loc, "Update available", "发现新版本", "新しいバージョンあり") }
+    if key == "forge.upd_installed" { << tr3(loc, "Updated (restart to launch)", "更新完成（重启生效）", "更新完了 (再起動で反映)") }
+    if key == "forge.upd_rolled_back" { << tr3(loc, "Rolled back (restart to launch)", "已回滚（重启生效）", "ロールバック完了 (再起動で反映)") }
+    if key == "forge.upd_failed" { << tr3(loc, "Update failed", "更新操作失败", "更新に失敗") }
+    if key == "forge.upd_idle" { << tr3(loc, "Query GitHub Releases or a custom mirror.", "点击「检查更新」查询 GitHub Releases 或自定义镜像。", "GitHub Releases またはミラーを確認します。") }
+    if key == "forge.upd_mirror_lbl" { << tr3(loc, "Update Mirror URL (Optional)", "自定义更新镜像源（可选，留空用 GitHub）", "更新ミラー URL (任意・空欄で GitHub)") }
+    if key == "forge.upd_mirror_ph" { << tr3(loc, "https://... (blank = GitHub Releases)", "https://...（留空默认 GitHub Releases）", "https://... (空欄で GitHub Releases)") }
+    if key == "forge.upd_mirror_apply" { << tr3(loc, "Apply", "应用镜像", "適用") }
+    if key == "forge.upd_auto_check" { << tr3(loc, "Check for updates on startup", "启动时自动检查更新", "起動時に自動で更新を確認") }
+    if key == "forge.upd_cli_hdr" { << tr3(loc, "CLI Self-Update", "命令行更新与验证", "CLI 更新コマンド") }
+    if key == "forge.upd_copy_cli" { << tr3(loc, "Copy Command", "复制命令", "コピー") }
+    if key == "forge.upd_xuos_note" { << tr3(loc, "Self-update is unavailable on XUOS Ring-3 targets.", "XUOS Ring-3 目标暂不支持在线自更新。", "XUOS Ring-3 は自己更新非対応です。") }
+    if key == "forge.upd_sec_note" { << tr3(loc, "HTTPS required · SHA-256 checked before extract · .prev backup", "强制 HTTPS · 解压前 SHA-256 校验 · 自动保留 .prev 备份", "HTTPS 必須 · 展開前 SHA-256 検証 · .prev バックアップ") }
 
     // Skin Studio copy
     if key == "forge.skin_gallery" { << tr3(loc, "Skins & Custom", "皮肤预设与自定义", "スキン一覧") }
