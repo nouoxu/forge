@@ -333,10 +333,10 @@ pub fn render_confirm_close_modal(raster $&plat.SwRaster, fonts $&frend.FontCont
 
     raster.fill_rounded_top_rect(px + 1, py + 1, pw - 2, 35, fcore.max_i(2, cr - 1), th.surface_bg)
     raster.fill_rect(px + 1, py + 36, pw - 2, 1, bdr)
-    cl_hov := fcore.rect_contains(px + 2, py + 2, 32, 32, app.hover_x, app.hover_y)
-    draw_modal_close_box(raster, th, px + 2, py + 2, 8, cl_hov)
+    cl_hov := fcore.rect_contains(px + 7, py + 7, 22, 22, app.hover_x, app.hover_y)
+    draw_modal_close_box(raster, th, px + 7, py + 7, 5, cl_hov)
     ttl := fi18n.tr(loc, "forge.unsaved_title")
-    _ := fonts.draw_ui_text_cy(raster, px + 44, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 42, py + 1, px + pw - 16, py + 36)
+    _ := fonts.draw_ui_text_cy(raster, px + 38, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 36, py + 1, px + pw - 16, py + 36)
 
     // Crisp vector warning emblem
     icon_cx := px + 34
@@ -388,7 +388,7 @@ pub fn handle_confirm_close_click(a $&ForgeApp, mx int, my int) bool {
     $pw := 0
     $ph := 0
     confirm_close_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
-    if !fcore.rect_contains(px, py, pw, ph, mx, my) || fcore.rect_contains(px + 2, py + 2, 32, 32, mx, my) {
+    if !fcore.rect_contains(px, py, pw, ph, mx, my) || fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) {
         a.confirm_cancel_action()
         << true
     }
@@ -424,7 +424,7 @@ pub fn confirm_close_cursor_shape(a &ForgeApp, mx int, my int) int {
     $ph := 0
     confirm_close_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
     by := py + 114
-    if fcore.rect_contains(px + 2, py + 2, 32, 32, mx, my) ||
+    if fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) ||
        fcore.rect_contains(px + 18, by, 92, 28, mx, my) ||
        fcore.rect_contains(px + pw - 202, by, 86, 28, mx, my) ||
        fcore.rect_contains(px + pw - 108, by, 90, 28, mx, my) {

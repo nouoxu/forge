@@ -451,9 +451,9 @@ fn render_modal_shell(
 
     raster.fill_rounded_top_rect(px + 1, py + 1, pw - 2, 35, fcore.max_i(2, cr - 1), th.surface_bg)
     raster.fill_rect(px + 1, py + 36, pw - 2, 1, bdr)
-    cl_hov := fcore.rect_contains(px + 2, py + 2, 32, 32, app.hover_x, app.hover_y)
-    draw_modal_close_box(raster, th, px + 2, py + 2, 8, cl_hov)
-    _ := fonts.draw_ui_text_cy(raster, px + 44, py + 1, 35, 12.0, th.fg_rgb, 255, true, &title, px + 42, py + 1, px + pw - 64, py + 36)
+    cl_hov := fcore.rect_contains(px + 7, py + 7, 22, 22, app.hover_x, app.hover_y)
+    draw_modal_close_box(raster, th, px + 7, py + 7, 5, cl_hov)
+    _ := fonts.draw_ui_text_cy(raster, px + 38, py + 1, 35, 12.0, th.fg_rgb, 255, true, &title, px + 36, py + 1, px + pw - 64, py + 36)
 
     cnt_s := str(item_count)
     cnt_w := fonts.mono_text_width(10.5, &cnt_s)
@@ -660,7 +660,7 @@ pub fn handle_palette_click(app $&ForgeApp, mx int, my int, fonts &frend.FontCon
     $pw := 0
     $ph := 0
     modal_bounds(app.width, app.height, $&px, $&py, $&pw, $&ph)
-    if fcore.rect_contains(px + 2, py + 2, 32, 32, mx, my) {
+    if fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) {
         app.palette_open = false
         app.needs_full_redraw = true
         << true
@@ -687,7 +687,7 @@ pub fn handle_quick_open_click(app $&ForgeApp, mx int, my int, fonts &frend.Font
     $pw := 0
     $ph := 0
     modal_bounds(app.width, app.height, $&px, $&py, $&pw, $&ph)
-    if fcore.rect_contains(px + 2, py + 2, 32, 32, mx, my) {
+    if fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) {
         app.quick_open = false
         app.needs_full_redraw = true
         << true

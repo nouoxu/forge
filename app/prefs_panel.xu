@@ -175,9 +175,9 @@ pub fn render_prefs_drawer(raster $&plat.SwRaster, fonts $&frend.FontContext, ap
         raster.fill_rect(px + 1, py + STUDIO_HDR_H - 1, pw - 2, 1, bdr)
     }
 
-    // Top-left flush 32x32 Close control (gray at rest, red on hover)
-    cl_hov := fcore.rect_contains(px, py, 33, 33, app.hover_x, app.hover_y)
-    draw_modal_close_box(raster, th, px + 1, py + 1, fcore.sel_i(docked, 0, 8), cl_hov)
+    // Top-left 22x22 Close control (shaded red without glyph at rest, shifts red + x on hover)
+    cl_hov := fcore.rect_contains(px + 6, py + 6, 22, 22, app.hover_x, app.hover_y)
+    draw_modal_close_box(raster, th, px + 6, py + 6, 5, cl_hov)
 
     tab_w := prefs_tab_bar_w(pw) - 2
     seg_lbls := [fi18n.tr(app.locale, "forge.tab_skins"), fi18n.tr(app.locale, "forge.tab_editor"), fi18n.tr(app.locale, "forge.tab_updates")]
@@ -216,7 +216,7 @@ pub fn handle_prefs_click(app $&ForgeApp, mx int, my int, fonts &frend.FontConte
         app.close_studio_drawer()
         << true
     }
-    if mx >= px && mx < px + 33 && my >= py && my < py + 33 {
+    if fcore.rect_contains(px + 6, py + 6, 22, 22, mx, my) {
         app.close_studio_drawer()
         << true
     }

@@ -680,7 +680,7 @@ pub fn (a &ForgeApp) hover_cursor_shape(mx int, my int) int {
         $sh := 0
         save_as_modal_bounds(a.width, a.height, $&sx, $&sy, $&sw, $&sh)
         if fcore.rect_contains(sx + 16, sy + 68, sw - 32, 30, mx, my) { << fcore.CUR_TEXT }
-        if fcore.rect_contains(sx + 16, sy + 132, sw - 32, 98, mx, my) || fcore.rect_contains(sx + sw - 34, sy + 6, 24, 24, mx, my) {
+        if fcore.rect_contains(sx + 16, sy + 132, sw - 32, 98, mx, my) || fcore.rect_contains(sx + 7, sy + 7, 22, 22, mx, my) {
             << fcore.CUR_POINTER
         }
         << fcore.CUR_ARROW
@@ -691,7 +691,7 @@ pub fn (a &ForgeApp) hover_cursor_shape(mx int, my int) int {
         $pw := 0
         $ph := 0
         modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
-        if fcore.rect_contains(px, py + MODAL_ROW_Y, pw, ph - MODAL_ROW_Y - 26, mx, my) { << fcore.CUR_POINTER }
+        if fcore.rect_contains(px, py + MODAL_ROW_Y, pw, ph - MODAL_ROW_Y - 26, mx, my) || fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) { << fcore.CUR_POINTER }
         << fcore.CUR_ARROW
     }
     if a.prefs_open {
@@ -700,6 +700,7 @@ pub fn (a &ForgeApp) hover_cursor_shape(mx int, my int) int {
         $pw := 0
         $ph := 0
         prefs_panel_bounds_for_app(a, $&px, $&py, $&pw, $&ph)
+        if fcore.rect_contains(px + 6, py + 6, 22, 22, mx, my) { << fcore.CUR_POINTER }
         if fcore.rect_contains(px, py, pw, ph, mx, my) { << fcore.CUR_ARROW }
     }
     if a.find_open || a.goto_open {

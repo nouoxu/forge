@@ -289,18 +289,20 @@ fn main() {
     wc_app.request_minimize = false
     wc_app.request_toggle_max = false
     wc_app.request_toggle_pin = false
-    s.check(plat.win_ctrl_slots(&wc_app.win_ctrl_policy).len == 1 && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50, "close-only policy constructs only 1 slot and keeps left inset 50")
-    _ := wc_app.handle_pointer_down(44, 22, 0, $&fonts)
-    s.check(wc_app.hover_cursor_shape(44, 22) == fcore.CUR_ARROW && wc_app.hover_cursor_shape(22, 22) == fcore.CUR_POINTER && plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 22, 22) == plat.WIN_BTN_CLOSE, "close-only policy fills centered 32x32 square and leaves outside as arrow")
+    s.check(plat.win_ctrl_slots(&wc_app.win_ctrl_policy).len == 4 && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50, "close-only policy still renders 4 fixed slots and keeps left inset 50")
+    _ := wc_app.handle_pointer_down(30, 14, 0, $&fonts)
+    _ := wc_app.handle_pointer_down(14, 30, 0, $&fonts)
+    _ := wc_app.handle_pointer_down(30, 30, 0, $&fonts)
+    s.check(!wc_app.request_toggle_max && !wc_app.request_minimize && !wc_app.window_pinned && wc_app.hover_cursor_shape(30, 14) == fcore.CUR_ARROW && wc_app.hover_cursor_shape(14, 30) == fcore.CUR_ARROW && wc_app.hover_cursor_shape(30, 30) == fcore.CUR_ARROW && wc_app.hover_cursor_shape(14, 14) == fcore.CUR_POINTER && plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 14, 14) == plat.WIN_BTN_CLOSE, "disabled optional slots stay grayed non-interactive while TL close stays enabled")
 
     wc_app.win_ctrl_policy = plat.WindowControlPolicy{show_min: false, show_max: true, show_pin: true}
     pslots := plat.win_ctrl_slots(&wc_app.win_ctrl_policy)
-    s.check(pslots.len == 3 && pslots[0] == plat.WIN_BTN_CLOSE && pslots[1] == plat.WIN_BTN_MAX && pslots[2] == plat.WIN_BTN_PIN && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50, "omitting min packs close, max, pin in 2 rows with left inset 50")
-    s.check(wc_app.handle_pointer_down(30, 14, 0, $&fonts) && wc_app.request_toggle_max, "row 0 col 1 triggers max when min is omitted")
-    s.check(wc_app.handle_pointer_down(14, 30, 0, $&fonts) && wc_app.window_pinned && wc_app.request_toggle_pin, "row 1 col 0 toggles pin when min is omitted")
-    s.check(wc_app.hover_cursor_shape(30, 30) == fcore.CUR_ARROW, "empty bottom-right slot is not constructed when only 3 buttons enabled")
+    s.check(pslots.len == 4 && pslots[0] == plat.WIN_BTN_CLOSE && pslots[1] == plat.WIN_BTN_MAX && pslots[2] == plat.WIN_BTN_MIN && pslots[3] == plat.WIN_BTN_PIN && !plat.win_ctrl_slot_enabled(&wc_app.win_ctrl_policy, plat.WIN_BTN_MIN) && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50, "disabling min keeps fixed 4 corners with BL min disabled")
+    s.check(wc_app.handle_pointer_down(30, 14, 0, $&fonts) && wc_app.request_toggle_max, "TR max stays enabled when min is disabled")
+    s.check(wc_app.hover_cursor_shape(14, 30) == fcore.CUR_ARROW && plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 14, 30) == -1, "BL min slot is disabled and non-interactive")
+    s.check(wc_app.handle_pointer_down(30, 30, 0, $&fonts) && wc_app.window_pinned && wc_app.request_toggle_pin, "BR pin stays enabled at fixed corner when min is disabled")
 
-    // 11) Modals use top-left centered 32x32 Close box (never top-right)
+    // 11) Modals use top-left compact 22x22 Close box (never top-right)
     wc_app.palette_open = true
     $mpx := 0
     $mpy := 0
@@ -309,8 +311,10 @@ fn main() {
     fapp.modal_bounds(wc_app.width, wc_app.height, $&mpx, $&mpy, $&mpw, $&mph)
     _ := fapp.handle_palette_click($&wc_app, mpx + mpw - 22, mpy + 18, &fonts)
     s.check(wc_app.palette_open, "old top-right coordinate does not close palette modal")
+    _ := fapp.handle_palette_click($&wc_app, mpx + 31, mpy + 18, &fonts)
+    s.check(wc_app.palette_open, "outside 22x22 close box does not close palette modal")
     _ := fapp.handle_palette_click($&wc_app, mpx + 18, mpy + 18, &fonts)
-    s.check(!wc_app.palette_open, "top-left centered 32x32 Close box closes palette modal")
+    s.check(!wc_app.palette_open, "top-left compact 22x22 Close box closes palette modal")
 
     println("PASS: tab_drag_test.xu completed (" + str(s.passed) + " passed, " + str(s.failed) + " failed)")
     if s.failed > 0 { <<< 1 }

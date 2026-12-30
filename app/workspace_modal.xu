@@ -256,10 +256,10 @@ pub fn render_workspace_modal(raster $&plat.SwRaster, fonts $&frend.FontContext,
 
     raster.fill_rounded_top_rect(px + 1, py + 1, pw - 2, 35, fcore.max_i(2, cr - 1), th.surface_bg)
     raster.fill_rect(px + 1, py + 36, pw - 2, 1, bdr)
-    cl_hov := fcore.rect_contains(px + 2, py + 2, 32, 32, app.hover_x, app.hover_y)
-    draw_modal_close_box(raster, th, px + 2, py + 2, 8, cl_hov)
+    cl_hov := fcore.rect_contains(px + 7, py + 7, 22, 22, app.hover_x, app.hover_y)
+    draw_modal_close_box(raster, th, px + 7, py + 7, 5, cl_hov)
     ttl := fi18n.tr(loc, "forge.ws_title")
-    _ := fonts.draw_ui_text_cy(raster, px + 44, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 42, py + 1, px + pw - 16, py + 36)
+    _ := fonts.draw_ui_text_cy(raster, px + 38, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 36, py + 1, px + pw - 16, py + 36)
 
     // Editable path box + native Browse button
     draw_input_box(raster, fonts, th, px + 16, py + 48, pw - 126, 30, ir, &app.ws_modal.path_buf, fi18n.tr(loc, "forge.ws_ph"), true, true)
@@ -332,7 +332,7 @@ pub fn handle_workspace_modal_click(a $&ForgeApp, mx int, my int, fonts $&frend.
     $pw := 0
     $ph := 0
     ws_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
-    if !fcore.rect_contains(px, py, pw, ph, mx, my) || fcore.rect_contains(px + 2, py + 2, 32, 32, mx, my) {
+    if !fcore.rect_contains(px, py, pw, ph, mx, my) || fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) {
         a.ws_modal.open = false
         a.needs_full_redraw = true
         << true
@@ -477,7 +477,7 @@ pub fn workspace_modal_cursor_shape(a &ForgeApp, mx int, my int) int {
     $lw := 0
     $lh := 0
     ws_list_box_bounds(px, py, pw, ph, a.ws_modal.err_msg.len > 0, $&lx, $&ly, $&lw, $&lh)
-    if fcore.rect_contains(px + 2, py + 2, 32, 32, mx, my) ||
+    if fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) ||
        fcore.rect_contains(px + pw - 102, py + 48, 86, 30, mx, my) ||
        (my >= py + 88 && my <= py + 112 && mx >= px + 16 && mx < px + pw - 16) ||
        fcore.rect_contains(lx, ly + 4, lw, lh - 8, mx, my) ||
