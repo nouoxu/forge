@@ -138,8 +138,10 @@ pub fn find_xu_compiler() string {
     if env_xu.len > 0 && fs_exists(&env_xu) { << env_xu }
     cands := [
         "../xu/bin/xu",
+        "../../ripetap/xu/bin/xu",
         "./xu",
         "../xu/bin/xu.exe",
+        "../../ripetap/xu/bin/xu.exe",
         "./xu.exe"
     ]
     for i in 0:cands.len {

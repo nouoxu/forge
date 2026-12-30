@@ -1,11 +1,11 @@
 # Forge (天工)
 
-[![CI](https://github.com/xu-language/forge/actions/workflows/ci.yml/badge.svg)](https://github.com/xu-language/forge/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/xu-language/forge)](https://github.com/xu-language/forge/releases/latest)
+[![CI](https://github.com/nouoxu/forge/actions/workflows/ci.yml/badge.svg)](https://github.com/nouoxu/forge/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/nouoxu/forge)](https://github.com/nouoxu/forge/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](LICENSE)
 [![Website](https://img.shields.io/badge/website-forge.xulang.org-FB923C)](https://forge.xulang.org/zh/)
 
-[English](README.md) | 简体中文 | [官方网站](https://forge.xulang.org/zh/) | [下载发行版](https://github.com/xu-language/forge/releases/latest)
+[English](README.md) | 简体中文 | [官方网站](https://forge.xulang.org/zh/) | [下载发行版](https://github.com/nouoxu/forge/releases/latest)
 
 **Forge**（`org.xulang.forge`，中文名 **天工**）是从 XUOS 独立出来的纯 Xu 跨平台代码与文本编辑器，具备零外部仓库耦合、Piece Table 编辑引擎、多语言语法高亮和原生 GPU/帧缓冲工作台，隶属 [Xu 生态系统](https://xulang.org/zh/ecosystem/)。
 
@@ -54,9 +54,9 @@ Forge 内置 10 套主题皮肤，并在 [`skins/`](skins/) 目录附带 3 套�
 
 - **macOS（推荐）**：
   ```bash
-  brew install --cask xu-language/tap/forge
+  brew install --cask ripetap/tap/forge
   ```
-  或前往 [GitHub Releases](https://github.com/xu-language/forge/releases/latest) 下载 `Forge-*-macos-*.dmg` / `Forge-*-macos-*.pkg`（或 `forge-*-macos-*-app.tar.gz`）。源码本地直装：`make install-app`（安装带 `Forge.icns` 图标与文件关联的 `/Applications/Forge.app`）。
+  或前往 [GitHub Releases](https://github.com/nouoxu/forge/releases/latest) 下载 `Forge-*-macos-*.dmg` / `Forge-*-macos-*.pkg`（或 `forge-*-macos-*-app.tar.gz`）。源码本地直装：`make install-app`（安装带 `Forge.icns` 图标与文件关联的 `/Applications/Forge.app`）。
 - **Windows（`x64` / `arm64`）**：下载原生安装向导 `Forge-*-windows-*-setup.exe`（基于 Inno Setup 6，含开始菜单/桌面图标、可选加入 `PATH`、资源管理器右键「Open with Forge」、`.xu`/`.xun` 关联与卸载程序），或下载便携版 `forge-*-windows-*.zip`（无黑框 `WINDOWS_GUI` 子系统 `forge.exe`，附带 `install-windows.ps1` / `uninstall-windows.ps1`）。
 - **Linux（`x64` / `arm64` / `riscv64` / `loongarch64`）**：下载 `forge-*-linux-*.tar.gz` 解压后执行 `./install-desktop.sh` 注册 `forge.svg` 图标与 `forge.desktop`。
 - **XUOS（`x64` / `arm64`）**：下载 `forge-*-xuos-*.tar.gz`（`.xex` + `manifest.xun`）。

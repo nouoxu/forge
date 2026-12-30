@@ -3,9 +3,9 @@
 fcore #forge/core
 #strings
 
-pub const GITHUB_REPO = "xu-language/forge"
-pub const GITHUB_API_BASE = "https://api.github.com/repos/xu-language/forge/releases"
-pub const GITHUB_WEB_BASE = "https://github.com/xu-language/forge/releases"
+pub const GITHUB_REPO = "nouoxu/forge"
+pub const GITHUB_API_BASE = "https://api.github.com/repos/nouoxu/forge/releases"
+pub const GITHUB_WEB_BASE = "https://github.com/nouoxu/forge/releases"
 pub const APP_BUNDLE_NAME = "Forge.app"
 pub const BIN_BASE_NAME = "forge"
 
