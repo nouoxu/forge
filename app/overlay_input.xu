@@ -53,6 +53,7 @@ fn (a $&ForgeApp) replace_current_or_jump_with_fonts(fonts &frend.FontContext) {
         a.panes[pi].doc.insert_text(&a.replace_query, false, a.cfg.tab_size, a.cfg.insert_spaces)
         a.panes[pi].refresh_analysis()
         a.panes[pi].refresh_search(&a.find_query, &a.search_opts)
+        a.sync_linked_panes_from(pi)
     }
     a.run_find_jump(true)
     a.panes[pi].ensure_scroll_visible(&a.cfg, fonts)
@@ -314,6 +315,7 @@ pub fn handle_find_or_goto_click(a $&ForgeApp, mx int, my int, fonts &frend.Font
                 cnt := fsrch.replace_all_text($&a.panes[pi].doc, &a.find_query, &a.replace_query, &a.search_opts)
                 a.panes[pi].refresh_analysis()
                 a.panes[pi].refresh_search(&a.find_query, &a.search_opts)
+                a.sync_linked_panes_from(pi)
                 a.show_toast("Replace All", "Replaced " + str(cnt) + " matches")
             }
         } else if a.replace_open && my >= top_y + 39 {
@@ -345,6 +347,7 @@ pub fn handle_statusbar_click(a $&ForgeApp, mx int, my int, fonts $&frend.FontCo
     if !a.cfg.show_statusbar || a.cfg.chrome_style == fcore.CHROME_ZEN { << false }
     sb_y := a.height - fcore.STATUSBAR_H
     if my < sb_y { << false }
+    if a.active_pane_index() < 0 { << true }
     lay := compute_statusbar_layout(fonts, a)
     if mx >= lay.diag.x && mx < lay.diag.x + lay.diag.w {
         if a.out_open && a.out_tab == 1 {

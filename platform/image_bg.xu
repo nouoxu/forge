@@ -35,3 +35,8 @@ pub fn platform_load_bg_image(path &string) BgImage {
         path: *path + ""
     }
 }
+
+pub fn platform_load_logo_image() BgImage {
+    p := platform_find_asset("logo.png")
+    << platform_load_bg_image(&p)
+}

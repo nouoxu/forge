@@ -175,12 +175,16 @@ pub fn render_prefs_drawer(raster $&plat.SwRaster, fonts $&frend.FontContext, ap
         raster.fill_rect(px + 1, py + STUDIO_HDR_H - 1, pw - 2, 1, bdr)
     }
 
-    tab_w := prefs_tab_bar_w(pw)
-    seg_lbls := [fi18n.tr(app.locale, "forge.tab_skins"), fi18n.tr(app.locale, "forge.tab_editor"), fi18n.tr(app.locale, "forge.tab_updates")]
-    draw_seg_group(raster, fonts, th, px + 12, py + 4, tab_w, 25, fcore.clamp_i(th.corner_radius, 3, 7), &seg_lbls, app.prefs_tab, app.hover_x, app.hover_y)
+    // Top-left flush 32x32 Close control (gray at rest, red on hover)
+    cl_hov := fcore.rect_contains(px, py, 33, 33, app.hover_x, app.hover_y)
+    draw_modal_close_box(raster, th, px + 1, py + 1, fcore.sel_i(docked, 0, 8), cl_hov)
 
-    // Calm Pin / Dock Toggle Button
-    pnx := px + pw - 64
+    tab_w := prefs_tab_bar_w(pw) - 2
+    seg_lbls := [fi18n.tr(app.locale, "forge.tab_skins"), fi18n.tr(app.locale, "forge.tab_editor"), fi18n.tr(app.locale, "forge.tab_updates")]
+    draw_seg_group(raster, fonts, th, px + 38, py + 4, tab_w, 25, fcore.clamp_i(th.corner_radius, 3, 7), &seg_lbls, app.prefs_tab, app.hover_x, app.hover_y)
+
+    // Calm Pin / Dock Toggle Button (far right utility)
+    pnx := px + pw - 35
     pny := py + 4
     pn_hov := app.hover_x >= pnx && app.hover_x < pnx + 25 && app.hover_y >= pny && app.hover_y < pny + 25
     pn_r := fcore.clamp_i(th.corner_radius, 2, 6)
@@ -191,15 +195,6 @@ pub fn render_prefs_drawer(raster $&plat.SwRaster, fonts $&frend.FontContext, ap
         raster.fill_rounded_rect(pnx, pny, 25, 25, pn_r, th.elevated_bg)
     }
     raster.draw_vec_pin(pnx + 7, pny + 7, fcore.sel_i(docked || pn_hov, th.fg_rgb, th.muted_rgb), docked)
-
-    // Close Button
-    clx := px + pw - 35
-    cly := py + 4
-    cl_hov := app.hover_x >= clx && app.hover_x < clx + 25 && app.hover_y >= cly && app.hover_y < cly + 25
-    if cl_hov {
-        raster.fill_rounded_rect(clx, cly, 25, 25, pn_r, th.elevated_bg)
-    }
-    raster.draw_vec_close(clx + 12, cly + 12, 4, fcore.sel_i(cl_hov, th.fg_rgb, th.muted_rgb))
 
     if app.prefs_tab == 0 {
         render_skin_studio_tab(raster, fonts, app, px, py, pw, ph)
@@ -221,18 +216,18 @@ pub fn handle_prefs_click(app $&ForgeApp, mx int, my int, fonts &frend.FontConte
         app.close_studio_drawer()
         << true
     }
-    if mx >= px + pw - 38 && my <= py + STUDIO_HDR_H {
+    if mx >= px && mx < px + 33 && my >= py && my < py + 33 {
         app.close_studio_drawer()
         << true
     }
-    if mx >= px + pw - 68 && mx < px + pw - 38 && my <= py + STUDIO_HDR_H {
+    if mx >= px + pw - 38 && my <= py + STUDIO_HDR_H {
         app.cfg.studio_docked = !app.cfg.studio_docked
         app.needs_full_redraw = true
         << true
     }
-    tab_w := prefs_tab_bar_w(pw)
-    if my >= py + 3 && my <= py + STUDIO_HDR_H - 2 && mx >= px + 12 && mx < px + 12 + tab_w {
-        idx := seg_group_hit(mx, px + 12, tab_w, 3)
+    tab_w := prefs_tab_bar_w(pw) - 2
+    if my >= py + 3 && my <= py + STUDIO_HDR_H - 2 && mx >= px + 38 && mx < px + 38 + tab_w {
+        idx := seg_group_hit(mx, px + 38, tab_w, 3)
         if idx >= 0 {
             app.prefs_tab = idx
             app.clear_studio_focus()

@@ -1,0 +1,162 @@
+@forge/app
+
+fcore #forge/core
+fi18n #forge/i18n
+plat #forge/platform
+frend #forge/render
+
+pub fn empty_workspace_btn_rect(a &ForgeApp, idx int, out_x $&int, out_y $&int, out_w $&int, out_h $&int) bool {
+    if idx < 0 || idx >= 3 { << false }
+    top_h := a.chrome_top_height()
+    bot_h := a.chrome_bottom_height()
+    out_pnl_h := a.effective_output_h()
+    ed_x := a.editor_origin_x()
+    ed_w := a.editor_area_w()
+    ed_h := fcore.max_i(120, a.height - top_h - bot_h - out_pnl_h)
+    show_keys := ed_h >= 340
+    block_h := fcore.sel_i(show_keys, 274, 152)
+    y0 := top_h + fcore.max_i(24, (ed_h - block_h) / 2 - 12)
+    bw := fcore.clamp_i((ed_w - 64) / 3, 96, 128)
+    bh := 32
+    gap := 10
+    row_w := bw * 3 + gap * 2
+    rx := ed_x + (ed_w - row_w) / 2
+    *out_x = rx + idx * (bw + gap)
+    *out_y = y0 + 114
+    *out_w = bw
+    *out_h = bh
+    << true
+}
+
+pub fn render_empty_workspace(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp, ed_x int, top_h int, ed_w int, ed_h int) {
+    th := &a.theme
+    bdr := fcore.effective_border_rgb(th)
+    show_keys := ed_h >= 340
+    block_h := fcore.sel_i(show_keys, 274, 152)
+    y0 := top_h + fcore.max_i(24, (ed_h - block_h) / 2 - 12)
+    cx := ed_x + ed_w / 2
+
+    // Brand mark
+    br_r := fcore.clamp_i(th.corner_radius + 4, 8, 14)
+    br_bg := fcore.blend_rgb(th.accent_rgb, th.canvas_bg, fcore.sel_i(th.is_dark, 24, 18))
+    br_bdr := fcore.blend_rgb(th.accent_rgb, bdr, 92)
+    br_fg := fcore.blend_rgb(th.accent_rgb, th.fg_rgb, 45)
+    raster.fill_rounded_rect(cx - 26, y0, 52, 52, br_r, br_bg)
+    raster.draw_rounded_border(cx - 26, y0, 52, 52, br_r, br_bdr)
+    f_ch := "F"
+    fw := fonts.ui_text_width_styled(22.0, true, &f_ch)
+    _ := fonts.draw_ui_text_cy(raster, cx - fw / 2, y0, 52, 22.0, br_fg, 255, true, &f_ch, cx - 26, y0, cx + 26, y0 + 52)
+
+    // Title & subtitle
+    ttl := fi18n.tr(a.locale, "forge.empty_title")
+    tw := fonts.ui_text_width_styled(16.0, true, &ttl)
+    _ := fonts.draw_ui_text_cy(raster, cx - tw / 2, y0 + 62, 24, 16.0, th.fg_rgb, 250, true, &ttl, ed_x + 12, y0 + 60, ed_x + ed_w - 12, y0 + 88)
+    sub := fi18n.tr(a.locale, "forge.empty_sub")
+    sw := fonts.ui_text_width(11.5, &sub)
+    _ := fonts.draw_ui_text_cy(raster, cx - sw / 2, y0 + 88, 18, 11.5, th.muted_rgb, 225, false, &sub, ed_x + 12, y0 + 86, ed_x + ed_w - 12, y0 + 108)
+
+    // Three action buttons
+    btn_labels := [
+        fi18n.tr(a.locale, "forge.btn_new"),
+        fi18n.tr(a.locale, "forge.ws_open_btn"),
+        fi18n.tr(a.locale, "forge.btn_palette")
+    ]
+    btn_r := fcore.clamp_i(th.corner_radius, 4, 8)
+    for bi in 0:3 {
+        $bx := 0
+        $by := 0
+        $bw := 0
+        $bh := 0
+        if empty_workspace_btn_rect(a, bi, $&bx, $&by, $&bw, $&bh) {
+            if bi == 0 {
+                hov := fcore.rect_contains(bx, by, bw, bh, a.hover_x, a.hover_y)
+                bg := fcore.blend_rgb(th.accent_rgb, th.surface_bg, fcore.sel_i(hov, 58, 30))
+                bc := fcore.blend_rgb(th.accent_rgb, bdr, fcore.sel_i(hov, 148, 108))
+                raster.fill_rounded_rect(bx, by, bw, bh, btn_r, bg)
+                raster.draw_rounded_border(bx, by, bw, bh, btn_r, bc)
+                lbl := btn_labels[bi] + ""
+                lw := fonts.ui_text_width_styled(11.5, true, &lbl)
+                _ := fonts.draw_ui_text_cy(raster, bx + (bw - lw) / 2, by, bh, 11.5, th.fg_rgb, 255, true, &lbl, bx + 4, by, bx + bw - 4, by + bh)
+            } else {
+                draw_tonal_btn(raster, fonts, th, bx, by, bw, bh, btn_r, btn_labels[bi] + "", true, a.hover_x, a.hover_y)
+            }
+        }
+    }
+
+    // Quiet shortcut legend
+    if show_keys && ed_w >= 340 {
+        line_w := fcore.min_i(320, ed_w - 64)
+        raster.fill_rect_alpha(cx - line_w / 2, y0 + 162, line_w, 1, bdr, 140)
+        row_w := fcore.min_i(300, ed_w - 64)
+        rx0 := cx - row_w / 2
+        row_labels := [
+            fi18n.tr(a.locale, "forge.btn_new"),
+            fi18n.tr(a.locale, "forge.empty_quick_open"),
+            fi18n.tr(a.locale, "forge.ws_open_btn"),
+            fi18n.tr(a.locale, "forge.btn_sidebar")
+        ]
+        row_keys := [
+            plat.platform_shortcut("N"),
+            plat.platform_shortcut("P"),
+            plat.platform_shortcut("O"),
+            plat.platform_shortcut("B")
+        ]
+        for ri in 0:4 {
+            ry := y0 + 174 + ri * 24
+            lbl := row_labels[ri] + ""
+            kc := row_keys[ri] + ""
+            kw := fonts.mono_text_width(10.5, &kc) + 12
+            kx := rx0 + row_w - kw
+            _ := fonts.draw_ui_text_cy(raster, rx0, ry, 22, 11.0, th.muted_rgb, 225, false, &lbl, rx0, ry, kx - 8, ry + 22)
+            raster.fill_rounded_rect(kx, ry + 2, kw, 18, 4, th.surface_bg)
+            raster.draw_rounded_border(kx, ry + 2, kw, 18, 4, bdr)
+            _ := fonts.draw_mono_text_cy(raster, kx + 6, ry + 2, 18, 10.5, th.muted_rgb, 235, false, &kc, kx + 2, ry + 2, kx + kw - 2, ry + 20)
+        }
+    }
+}
+
+pub fn handle_empty_workspace_click(a $&ForgeApp, mx int, my int) bool {
+    if a.panes.len > 0 { << false }
+    for bi in 0:3 {
+        $bx := 0
+        $by := 0
+        $bw := 0
+        $bh := 0
+        if empty_workspace_btn_rect(a, bi, $&bx, $&by, $&bw, $&bh) && fcore.rect_contains(bx, by, bw, bh, mx, my) {
+            if bi == 0 { a.new_xu_file() }
+            else if bi == 1 { a.open_workspace_modal() }
+            else { a.open_palette_with_query("") }
+            << true
+        }
+    }
+    top_h := a.chrome_top_height()
+    bot_h := a.chrome_bottom_height()
+    out_h := a.effective_output_h()
+    ed_x := a.editor_origin_x()
+    ed_w := a.editor_area_w()
+    ed_h := fcore.max_i(120, a.height - top_h - bot_h - out_h)
+    if fcore.rect_contains(ed_x, top_h, ed_w, ed_h, mx, my) {
+        if a.tick_count - a.last_title_click_tick <= 35 {
+            a.new_xu_file()
+            a.last_title_click_tick = -100
+        } else {
+            a.last_title_click_tick = a.tick_count
+        }
+        a.needs_full_redraw = true
+        << true
+    }
+    << false
+}
+
+pub fn empty_workspace_cursor_shape(a &ForgeApp, mx int, my int) int {
+    for bi in 0:3 {
+        $bx := 0
+        $by := 0
+        $bw := 0
+        $bh := 0
+        if empty_workspace_btn_rect(a, bi, $&bx, $&by, $&bw, $&bh) && fcore.rect_contains(bx, by, bw, bh, mx, my) {
+            << fcore.CUR_POINTER
+        }
+    }
+    << fcore.CUR_ARROW
+}

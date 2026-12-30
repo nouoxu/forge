@@ -256,11 +256,10 @@ pub fn render_workspace_modal(raster $&plat.SwRaster, fonts $&frend.FontContext,
 
     raster.fill_rounded_top_rect(px + 1, py + 1, pw - 2, 35, fcore.max_i(2, cr - 1), th.surface_bg)
     raster.fill_rect(px + 1, py + 36, pw - 2, 1, bdr)
+    cl_hov := fcore.rect_contains(px + 2, py + 2, 32, 32, app.hover_x, app.hover_y)
+    draw_modal_close_box(raster, th, px + 2, py + 2, 8, cl_hov)
     ttl := fi18n.tr(loc, "forge.ws_title")
-    _ := fonts.draw_ui_text_cy(raster, px + 16, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 10, py + 1, px + pw - 42, py + 36)
-    cl_hov := fcore.rect_contains(px + pw - 34, py + 6, 24, 24, app.hover_x, app.hover_y)
-    if cl_hov { raster.fill_rounded_rect(px + pw - 34, py + 6, 24, 24, 4, th.elevated_bg) }
-    raster.draw_vec_close(px + pw - 22, py + 18, 4, fcore.sel_i(cl_hov, th.fg_rgb, th.muted_rgb))
+    _ := fonts.draw_ui_text_cy(raster, px + 44, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 42, py + 1, px + pw - 16, py + 36)
 
     // Editable path box + native Browse button
     draw_input_box(raster, fonts, th, px + 16, py + 48, pw - 126, 30, ir, &app.ws_modal.path_buf, fi18n.tr(loc, "forge.ws_ph"), true, true)
@@ -333,7 +332,7 @@ pub fn handle_workspace_modal_click(a $&ForgeApp, mx int, my int, fonts $&frend.
     $pw := 0
     $ph := 0
     ws_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
-    if !fcore.rect_contains(px, py, pw, ph, mx, my) || fcore.rect_contains(px + pw - 34, py + 6, 24, 24, mx, my) {
+    if !fcore.rect_contains(px, py, pw, ph, mx, my) || fcore.rect_contains(px + 2, py + 2, 32, 32, mx, my) {
         a.ws_modal.open = false
         a.needs_full_redraw = true
         << true
@@ -478,7 +477,7 @@ pub fn workspace_modal_cursor_shape(a &ForgeApp, mx int, my int) int {
     $lw := 0
     $lh := 0
     ws_list_box_bounds(px, py, pw, ph, a.ws_modal.err_msg.len > 0, $&lx, $&ly, $&lw, $&lh)
-    if fcore.rect_contains(px + pw - 34, py + 6, 24, 24, mx, my) ||
+    if fcore.rect_contains(px + 2, py + 2, 32, 32, mx, my) ||
        fcore.rect_contains(px + pw - 102, py + 48, 86, 30, mx, my) ||
        (my >= py + 88 && my <= py + 112 && mx >= px + 16 && mx < px + pw - 16) ||
        fcore.rect_contains(lx, ly + 4, lw, lh - 8, mx, my) ||
@@ -575,9 +574,21 @@ pub fn (a &ForgeApp) snapshot_session() fcore.ForgeSession {
     for i in 0:a.panes.len {
         p := &a.panes[i]
         if p.doc.is_untitled || p.doc.path.len == 0 { -> }
-        if sess.tabs.len >= fcore.SESSION_MAX_TABS { <- }
         abs_p := resolve_abs_path(&p.doc.path, &cwd)
         if abs_p.len == 0 { -> }
+        $dup_idx := -1
+        for k in 0:sess.tabs.len {
+            if sess.tabs[k].path == abs_p {
+                dup_idx = k
+                <-
+            }
+        }
+        if dup_idx >= 0 {
+            if i == a.active_pane { act_mapped = dup_idx }
+            if i == a.split_pane { spl_mapped = dup_idx }
+            ->
+        }
+        if sess.tabs.len >= fcore.SESSION_MAX_TABS { <- }
         $pr := 0
         $pc := 0
         p.doc.primary_line_col($&pr, $&pc)
@@ -645,17 +656,35 @@ pub fn (a $&ForgeApp) restore_session(sess &fcore.ForgeSession, restore_workspac
             }
         }
         if restored > 0 {
+            a.ensure_groups_valid()
+            $act_pi := a.active_pane_index()
             if sess.active_tab >= 0 && sess.active_tab < idx_map.len && idx_map[sess.active_tab] >= 0 {
-                a.active_pane = idx_map[sess.active_tab]
+                act_pi = idx_map[sess.active_tab]
+                a.switch_to_tab(act_pi)
             }
-            if sess.split_open && a.panes.len >= 2 {
-                a.split_open = true
-                a.split_vertical = sess.split_vertical
-                a.split_ratio_permille = fcore.clamp_i(sess.split_ratio_permille, 150, 850)
+            if sess.split_open && a.panes.len >= 2 && a.groups.len == 1 {
+                $spl_pi := -1
                 if sess.split_tab >= 0 && sess.split_tab < idx_map.len && idx_map[sess.split_tab] >= 0 {
-                    a.split_pane = idx_map[sess.split_tab]
+                    spl_pi = idx_map[sess.split_tab]
                 } else {
-                    a.split_pane = fcore.sel_i(a.active_pane == 0, 1, 0)
+                    spl_pi = fcore.sel_i(act_pi == 0, 1, 0)
+                }
+                if spl_pi == act_pi {
+                    spl_pi = fcore.sel_i(act_pi == 0, 1, 0)
+                }
+                $s_gi := -1
+                $s_pos := -1
+                if spl_pi >= 0 && spl_pi < a.panes.len && a.find_pane_group_pos(spl_pi, $&s_gi, $&s_pos) && a.groups[s_gi].tabs.len >= 2 {
+                    root_gid := a.groups[s_gi].id
+                    $rem := []int{}
+                    for k in 0:a.groups[s_gi].tabs.len {
+                        if a.groups[s_gi].tabs[k] != spl_pi { rem.push(a.groups[s_gi].tabs[k]) }
+                    }
+                    rem_len := rem.len
+                    a.groups[s_gi].tabs = rem
+                    a.groups[s_gi].active_pos = fcore.clamp_i(a.groups[s_gi].active_pos, 0, rem_len - 1)
+                    _ := a.split_group_with_pane(root_gid, sess.split_vertical, false, spl_pi, fcore.clamp_i(sess.split_ratio_permille, 150, 850))
+                    a.switch_to_tab(act_pi)
                 }
             }
         }

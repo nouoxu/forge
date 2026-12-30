@@ -6,3 +6,23 @@ pub fn host_drop_pre_init() {}
 pub fn host_drop_attach() {}
 
 pub fn host_drop_detach() {}
+
+pub fn host_native_configure_window(w_px int, h_px int) {
+    _ := w_px
+    _ := h_px
+}
+
+pub fn host_native_toggle_maximize_override(out_max $&bool) bool {
+    *out_max = false
+    << false
+}
+
+pub fn host_native_is_maximized_override(out_max $&bool) bool {
+    *out_max = false
+    << false
+}
+
+pub fn host_native_set_always_on_top(on bool) bool {
+    _ := on
+    << false
+}

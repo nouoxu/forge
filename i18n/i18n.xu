@@ -65,6 +65,12 @@ pub fn tr(loc int, key string) string {
     if key == "forge.btn_sidebar" { << tr3(loc, "Explorer", "文件栏", "エクスプローラ") }
     if key == "forge.btn_palette" { << tr3(loc, "Command Palette", "命令面板", "コマンドパレット") }
     if key == "forge.btn_prefs" { << tr3(loc, "Preferences", "外观与设置", "外観と設定") }
+    if key == "forge.win_close" { << tr3(loc, "Close", "关闭", "閉じる") }
+    if key == "forge.win_min" { << tr3(loc, "Minimize", "最小化", "最小化") }
+    if key == "forge.win_max" { << tr3(loc, "Maximize", "最大化", "最大化") }
+    if key == "forge.win_restore" { << tr3(loc, "Restore", "还原", "元のサイズ") }
+    if key == "forge.win_pin" { << tr3(loc, "Keep on Top", "固顶窗口", "常に手前に表示") }
+    if key == "forge.win_unpin" { << tr3(loc, "Unpin", "取消固顶", "手前固定を解除") }
     if key == "forge.btn_skins" { << tr3(loc, "Skin Studio", "皮肤工坊", "スキン工房") }
     if key == "forge.btn_reset_all" { << tr3(loc, "Reset Defaults", "恢复默认", "初期化") }
 
@@ -323,8 +329,19 @@ pub fn tr(loc int, key string) string {
     if key == "forge.drop_swap_pane" { << tr3(loc, "Swap Pane", "交换窗格", "ペイン入替") }
     if key == "forge.drop_detach_tab" { << tr3(loc, "Focus Tab", "移至标签栏", "タブへ戻す") }
     if key == "forge.drop_reorder_tab" { << tr3(loc, "Move Tab", "移动标签", "タブ移動") }
+    if key == "forge.drop_move_group" { << tr3(loc, "Move to Group", "移至该组", "グループへ移動") }
     if key == "forge.split_flip_tip" { << tr3(loc, "Toggle Split Orientation", "切换分屏方向", "分割方向切替") }
     if key == "forge.split_swap_tip" { << tr3(loc, "Swap Split Panes", "交换分屏文件", "ペイン入替") }
+    if key == "forge.split_right_tip" { << tr3(loc, "Split Editor Right", "向右分屏", "右に分割") }
+    if key == "forge.split_down_tip" { << tr3(loc, "Split Editor Down", "向下分屏", "下に分割") }
+    if key == "forge.split_close_group_tip" { << tr3(loc, "Close Group", "关闭分屏组", "グループを閉じる") }
+    if key == "forge.ctx_join_groups" { << tr3(loc, "Join All Groups", "合并全部分屏", "すべての分割を統合") }
+    if key == "forge.split_max_toast" { << tr3(loc, "Maximum 6 split groups", "最多支持 6 个分屏组", "最大 6 分割まで") }
+    if key == "forge.empty_title" { << tr3(loc, "Forge", "天工 Forge", "Forge") }
+    if key == "forge.empty_sub" { << tr3(loc, "Drop files here or start below", "拖放文件到此处，或从下方快捷入口开始", "ファイルをドロップするか、下から開始") }
+    if key == "forge.empty_quick_open" { << tr3(loc, "Quick Open", "快速打开文件", "クイックオープン") }
+    if key == "forge.empty_status" { << tr3(loc, "No open files", "无打开文件", "ファイル未選択") }
+    if key == "forge.status_ready" { << tr3(loc, "Ready", "就绪", "準備完了") }
     << key
 }
 

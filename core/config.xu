@@ -67,7 +67,7 @@ pub fn default_profiles() []UiProfile {
     << [
         UiProfile{
             name: "default", theme_name: "obsidian-dark", chrome_style: CHROME_FULL,
-            font_size: 14, line_height_pct: 125, show_sidebar: true, show_minimap: true,
+            font_size: 14, line_height_pct: 125, show_sidebar: false, show_minimap: true,
             cursor_shape: CURSOR_BAR
         },
         UiProfile{
@@ -96,9 +96,9 @@ pub fn config_default() ForgeConfig {
         font_size: 14,
         line_height_pct: 125,
         chrome_style: CHROME_FULL,
-        tab_bar_mode: TABBAR_TOP,
+        tab_bar_mode: TABBAR_AUTO,
         show_statusbar: true,
-        show_sidebar: true,
+        show_sidebar: false,
         sidebar_right: false,
         studio_docked: true,
         lock_skin_geometry: false,
@@ -362,7 +362,7 @@ pub fn parse_config_xun(raw &string) ForgeConfig {
         else if key == "ui_font" { cfg.ui_font_path = val + "" }
         else if key == "show_statusbar" { cfg.show_statusbar = parse_bool_val(&vlow, true) }
         else if key == "show_sidebar" {
-            cfg.show_sidebar = parse_bool_val(&vlow, true)
+            cfg.show_sidebar = parse_bool_val(&vlow, false)
             set_sidebar = true
         }
         else if key == "show_minimap" {

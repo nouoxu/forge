@@ -19,6 +19,10 @@ const DW_HWND = 80
 const DW_PREV_PROC = 88
 const DW_FOUND_MATCH = 96
 const DW_FOUND_FIRST = 104
+const DW_GET_WIN_RECT = 112
+const DW_IS_ZOOMED = 120
+const DW_SHOW_WIN = 128
+const DW_SET_WIN_POS = 136
 const DW_SIZE = 256
 
 extern "C" {
@@ -31,6 +35,10 @@ extern "C" {
     fn hdw_drag_accept(fp c_ptr, hwnd c_ptr, accept i32) = dynamic
     fn hdw_drag_query(fp c_ptr, hdrop c_ptr, idx u32, buf c_ptr, cch u32) u32 = dynamic
     fn hdw_drag_finish(fp c_ptr, hdrop c_ptr) = dynamic
+    fn hdw_get_win_rect(fp c_ptr, hwnd c_ptr, rect c_ptr) i32 = dynamic
+    fn hdw_is_zoomed(fp c_ptr, hwnd c_ptr) i32 = dynamic
+    fn hdw_show_win(fp c_ptr, hwnd c_ptr, cmd c_int) i32 = dynamic
+    fn hdw_set_win_pos(fp c_ptr, hwnd c_ptr, after c_ptr, x c_int, y c_int, cx c_int, cy c_int, flags u32) i32 = dynamic
 }
 
 fn dw_blob() c_ptr {
@@ -60,6 +68,10 @@ fn dw_ensure() bool {
             ffi.write_ptr(b, DW_GET_CLASS_W, ffi.dlsym(u32d, &"GetClassNameW"))
             ffi.write_ptr(b, DW_SET_WIN_LONG, ffi.dlsym(u32d, &"SetWindowLongPtrW"))
             ffi.write_ptr(b, DW_CALL_WNDPROC, ffi.dlsym(u32d, &"CallWindowProcW"))
+            ffi.write_ptr(b, DW_GET_WIN_RECT, ffi.dlsym(u32d, &"GetWindowRect"))
+            ffi.write_ptr(b, DW_IS_ZOOMED, ffi.dlsym(u32d, &"IsZoomed"))
+            ffi.write_ptr(b, DW_SHOW_WIN, ffi.dlsym(u32d, &"ShowWindow"))
+            ffi.write_ptr(b, DW_SET_WIN_POS, ffi.dlsym(u32d, &"SetWindowPos"))
         }
         if !ffi.is_null(s32) {
             ffi.write_ptr(b, DW_DRAG_ACCEPT, ffi.dlsym(s32, &"DragAcceptFiles"))
@@ -110,9 +122,40 @@ fn win_drop_enum_cb(hwnd c_ptr, lp c_ptr) i32 {
     }
 }
 
+fn hdw_lp_low_i16(lp i64) int {
+    v := int(lp & i64(0xFFFF))
+    if (v & 0x8000) != 0 { << v - 65536 }
+    << v
+}
+
+fn hdw_lp_high_i16(lp i64) int {
+    v := int((lp >> 16) & i64(0xFFFF))
+    if (v & 0x8000) != 0 { << v - 65536 }
+    << v
+}
+
 fn win_drop_wndproc(hwnd c_ptr, msg u32, wp u64, lp i64) i64 {
     unsafe {
         b := dw_blob()
+        if int(msg) == 0x0084 {
+            wr_fn := ffi.read_ptr(b, DW_GET_WIN_RECT)
+            if !ffi.is_null(wr_fn) {
+                rc := ffi.calloc(16)
+                if !ffi.is_null(rc) {
+                    if hdw_get_win_rect(wr_fn, hwnd, rc) != i32(0) {
+                        lx := hdw_lp_low_i16(lp) - int(ffi.read_i32(rc, 0))
+                        ly := hdw_lp_high_i16(lp) - int(ffi.read_i32(rc, 4))
+                        ffi.free(rc)
+                        pol := platform_win_ctrl_policy()
+                        if ly >= 0 && ly < 44 && lx >= 0 && lx < win_ctrl_nchittest_right(&pol) {
+                            << 1
+                        }
+                    } else {
+                        ffi.free(rc)
+                    }
+                }
+            }
+        }
         if int(msg) == 0x0233 {
             hdrop := c_ptr(wp)
             q_fn := ffi.read_ptr(b, DW_DRAG_QUERY)
@@ -188,5 +231,67 @@ pub fn host_drop_detach() {
         }
         ffi.write_ptr(b, DW_HWND, ffi.null())
         ffi.write_ptr(b, DW_PREV_PROC, ffi.null())
+    }
+}
+
+pub fn host_native_configure_window(w_px int, h_px int) {
+    _ := w_px
+    _ := h_px
+}
+
+fn hdw_active_hwnd() c_ptr {
+    if !dw_ensure() { << ffi.null() }
+    unsafe {
+        b := dw_blob()
+        $hwnd := ffi.read_ptr(b, DW_HWND)
+        if ffi.is_null(hwnd) {
+            get_act := ffi.read_ptr(b, DW_GET_ACTIVE)
+            if !ffi.is_null(get_act) { hwnd = hdw_get_active_win(get_act) }
+        }
+        << hwnd
+    }
+}
+
+pub fn host_native_toggle_maximize_override(out_max $&bool) bool {
+    *out_max = false
+    hwnd := hdw_active_hwnd()
+    if ffi.is_null(hwnd) { << false }
+    unsafe {
+        b := dw_blob()
+        iz_fn := ffi.read_ptr(b, DW_IS_ZOOMED)
+        sw_fn := ffi.read_ptr(b, DW_SHOW_WIN)
+        if ffi.is_null(iz_fn) || ffi.is_null(sw_fn) { << false }
+        if hdw_is_zoomed(iz_fn, hwnd) != i32(0) {
+            _ := hdw_show_win(sw_fn, hwnd, i32(9))
+            *out_max = false
+        } else {
+            _ := hdw_show_win(sw_fn, hwnd, i32(3))
+            *out_max = true
+        }
+        << true
+    }
+}
+
+pub fn host_native_is_maximized_override(out_max $&bool) bool {
+    *out_max = false
+    hwnd := hdw_active_hwnd()
+    if ffi.is_null(hwnd) { << false }
+    unsafe {
+        iz_fn := ffi.read_ptr(dw_blob(), DW_IS_ZOOMED)
+        if ffi.is_null(iz_fn) { << false }
+        *out_max = hdw_is_zoomed(iz_fn, hwnd) != i32(0)
+        << true
+    }
+}
+
+pub fn host_native_set_always_on_top(on bool) bool {
+    hwnd := hdw_active_hwnd()
+    if ffi.is_null(hwnd) { << false }
+    unsafe {
+        pos_fn := ffi.read_ptr(dw_blob(), DW_SET_WIN_POS)
+        if ffi.is_null(pos_fn) { << false }
+        $after_i := -2
+        if on { after_i = -1 }
+        << hdw_set_win_pos(pos_fn, hwnd, c_ptr(after_i), i32(0), i32(0), i32(0), i32(0), u32(0x0013)) != i32(0)
     }
 }

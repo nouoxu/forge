@@ -1,0 +1,788 @@
+@forge/app
+
+fcore #forge/core
+fi18n #forge/i18n
+plat #forge/platform
+ftext #forge/text
+frend #forge/render
+fedit #forge/editor
+
+pub const MAX_SPLIT_GROUPS = 6
+pub const GROUP_TABBAR_H = 30
+pub const GROUP_MIN_W = 160
+pub const GROUP_MIN_H = 88
+
+pub struct EditorGroup {
+    pub id int
+    pub tabs []int
+    pub active_pos int
+}
+
+pub struct SplitNode {
+    pub is_leaf bool
+    pub group_id int
+    pub vertical bool
+    pub ratio_permille int
+    pub left_idx int
+    pub right_idx int
+}
+
+pub struct GroupLayoutHit {
+    pub group_id int
+    pub group_idx int
+    pub x int
+    pub y int
+    pub w int
+    pub h int
+    pub tab_y int
+    pub tab_h int
+    pub body_x int
+    pub body_y int
+    pub body_w int
+    pub body_h int
+    pub tab_xs []int
+    pub tab_ws []int
+}
+
+pub struct SplitDividerHit {
+    pub node_idx int
+    pub vertical bool
+    pub x int
+    pub y int
+    pub w int
+    pub h int
+    pub parent_x int
+    pub parent_y int
+    pub parent_w int
+    pub parent_h int
+}
+
+fn clone_editor_group(g &EditorGroup) EditorGroup {
+    $tabs := []int{}
+    for i in 0:g.tabs.len { tabs.push(g.tabs[i]) }
+    << EditorGroup{id: g.id, tabs: tabs, active_pos: g.active_pos}
+}
+
+fn same_doc_key(p_a &string, unt_a bool, p_b &string, unt_b bool) bool {
+    if unt_a != unt_b || p_a.len == 0 || p_b.len == 0 { << false }
+    << fcore.normalize_rel_path(p_a) == fcore.normalize_rel_path(p_b)
+}
+
+fn same_doc_identity(a_doc &ftext.TextDocument, b_doc &ftext.TextDocument) bool {
+    << same_doc_key(&a_doc.path, a_doc.is_untitled, &b_doc.path, b_doc.is_untitled)
+}
+
+fn find_leaf_node_for_group(nodes &[]SplitNode, cur int, gid int) int {
+    if cur < 0 || cur >= nodes.len { << -1 }
+    if nodes[cur].is_leaf {
+        if nodes[cur].group_id == gid { << cur }
+        << -1
+    }
+    l := find_leaf_node_for_group(nodes, nodes[cur].left_idx, gid)
+    if l >= 0 { << l }
+    << find_leaf_node_for_group(nodes, nodes[cur].right_idx, gid)
+}
+
+fn find_parent_split_node(nodes &[]SplitNode, cur int, child_idx int) int {
+    if cur < 0 || cur >= nodes.len || nodes[cur].is_leaf { << -1 }
+    if nodes[cur].left_idx == child_idx || nodes[cur].right_idx == child_idx { << cur }
+    l := find_parent_split_node(nodes, nodes[cur].left_idx, child_idx)
+    if l >= 0 { << l }
+    << find_parent_split_node(nodes, nodes[cur].right_idx, child_idx)
+}
+
+fn first_leaf_group_id(nodes &[]SplitNode, cur int) int {
+    if cur < 0 || cur >= nodes.len { << 0 }
+    if nodes[cur].is_leaf { << nodes[cur].group_id }
+    l := first_leaf_group_id(nodes, nodes[cur].left_idx)
+    if l > 0 { << l }
+    << first_leaf_group_id(nodes, nodes[cur].right_idx)
+}
+
+fn clone_piece_table(src &ftext.PieceTable) ftext.PieceTable {
+    $pieces := []ftext.Piece{}
+    for i in 0:src.pieces.len {
+        pc := src.pieces[i]
+        pieces.push(ftext.Piece{is_add: pc.is_add, start: pc.start, length: pc.length, lf_count: pc.lf_count})
+    }
+    $chk := []int{}
+    for i in 0:src.orig_lf_chk.len { chk.push(src.orig_lf_chk[i]) }
+    << ftext.PieceTable{orig_buf: src.orig_buf + "", add_buf: src.add_buf + "", pieces: pieces, orig_lf_chk: chk, total_len: src.total_len, total_lines: src.total_lines}
+}
+
+fn clone_edit_history(src &ftext.EditHistory) ftext.EditHistory {
+    $undos := []ftext.EditOp{}
+    for i in 0:src.undo_stack.len {
+        u := &src.undo_stack[i]
+        undos.push(ftext.EditOp{op_id: u.op_id, offset: u.offset, deleted: u.deleted + "", inserted: u.inserted + "", before_anchor: u.before_anchor, before_head: u.before_head, after_anchor: u.after_anchor, after_head: u.after_head, group_kind: u.group_kind})
+    }
+    $redos := []ftext.EditOp{}
+    for i in 0:src.redo_stack.len {
+        r := &src.redo_stack[i]
+        redos.push(ftext.EditOp{op_id: r.op_id, offset: r.offset, deleted: r.deleted + "", inserted: r.inserted + "", before_anchor: r.before_anchor, before_head: r.before_head, after_anchor: r.after_anchor, after_head: r.after_head, group_kind: r.group_kind})
+    }
+    << ftext.EditHistory{undo_stack: undos, redo_stack: redos, max_ops: src.max_ops, next_op_id: src.next_op_id}
+}
+
+pub fn (a &ForgeApp) is_split() bool { << a.groups.len >= 2 }
+
+pub fn (a &ForgeApp) find_group_index(gid int) int {
+    for i in 0:a.groups.len { if a.groups[i].id == gid { << i } }
+    << -1
+}
+
+pub fn (a &ForgeApp) active_group_index() int {
+    if a.groups.len == 0 { << -1 }
+    gi := a.find_group_index(a.active_group_id)
+    << fcore.sel_i(gi >= 0, gi, 0)
+}
+
+pub fn (a &ForgeApp) group_active_pane(gi int) int {
+    if gi < 0 || gi >= a.groups.len || a.panes.len == 0 || a.groups[gi].tabs.len == 0 { << -1 }
+    pos := fcore.clamp_i(a.groups[gi].active_pos, 0, a.groups[gi].tabs.len - 1)
+    pi := a.groups[gi].tabs[pos]
+    << fcore.sel_i(pi >= 0 && pi < a.panes.len, pi, -1)
+}
+
+pub fn (a &ForgeApp) find_pane_group_pos(pane_idx int, out_gi $&int, out_pos $&int) bool {
+    for gi in 0:a.groups.len {
+        for pos in 0:a.groups[gi].tabs.len {
+            if a.groups[gi].tabs[pos] == pane_idx {
+                *out_gi = gi
+                *out_pos = pos
+                << true
+            }
+        }
+    }
+    *out_gi = -1
+    *out_pos = -1
+    << false
+}
+
+pub fn (a &ForgeApp) find_group_rect_at(mx int, my int) int {
+    for i in 0:a.group_rects.len {
+        gr := &a.group_rects[i]
+        if fcore.rect_contains(gr.x, gr.y, gr.w, gr.h, mx, my) { << i }
+    }
+    << -1
+}
+
+pub fn (a &ForgeApp) find_group_rect_by_id(gid int) int {
+    for i in 0:a.group_rects.len { if a.group_rects[i].group_id == gid { << i } }
+    << -1
+}
+
+pub fn (a &ForgeApp) pane_at_canvas_pos(mx int, my int) int {
+    for i in 0:a.group_rects.len {
+        gr := &a.group_rects[i]
+        if fcore.rect_contains(gr.body_x, gr.body_y, gr.body_w, gr.body_h, mx, my) {
+            << a.group_active_pane(a.find_group_index(gr.group_id))
+        }
+    }
+    << -1
+}
+
+pub fn (a &ForgeApp) linked_pane_count(pi int) int {
+    if pi < 0 || pi >= a.panes.len { << 0 }
+    $cnt := 0
+    for j in 0:a.panes.len {
+        if j == pi || same_doc_identity(&a.panes[pi].doc, &a.panes[j].doc) { cnt += 1 }
+    }
+    << cnt
+}
+
+pub fn (a $&ForgeApp) sync_linked_panes_from_identity(src_pi int, match_path &string, match_untitled bool) {
+    if src_pi < 0 || src_pi >= a.panes.len || match_path.len == 0 { << }
+    src_tbl := clone_piece_table(&a.panes[src_pi].doc.table)
+    src_hist := clone_edit_history(&a.panes[src_pi].doc.history)
+    src_dirty := a.panes[src_pi].doc.dirty
+    src_ver := a.panes[src_pi].doc.version
+    src_sver := a.panes[src_pi].doc.saved_version
+    src_sop := a.panes[src_pi].doc.saved_op_id
+    src_path := a.panes[src_pi].doc.path + ""
+    src_title := a.panes[src_pi].doc.title + ""
+    src_unt := a.panes[src_pi].doc.is_untitled
+    src_ro := a.panes[src_pi].doc.read_only
+    src_enc := a.panes[src_pi].doc.encoding
+    src_crlf := a.panes[src_pi].doc.crlf
+    src_lang := a.panes[src_pi].doc.lang_id
+    max_len := src_tbl.total_len
+    for j in 0:a.panes.len {
+        if j == src_pi { -> }
+        if !same_doc_key(&a.panes[j].doc.path, a.panes[j].doc.is_untitled, match_path, match_untitled) { -> }
+        a.panes[j].doc.table = clone_piece_table(&src_tbl)
+        a.panes[j].doc.history = clone_edit_history(&src_hist)
+        a.panes[j].doc.dirty = src_dirty
+        a.panes[j].doc.version = src_ver
+        a.panes[j].doc.saved_version = src_sver
+        a.panes[j].doc.saved_op_id = src_sop
+        a.panes[j].doc.path = src_path + ""
+        a.panes[j].doc.title = src_title + ""
+        a.panes[j].doc.is_untitled = src_unt
+        a.panes[j].doc.read_only = src_ro
+        a.panes[j].doc.encoding = src_enc
+        a.panes[j].doc.crlf = src_crlf
+        a.panes[j].doc.lang_id = src_lang
+        for ci in 0:a.panes[j].doc.cursors.len {
+            a.panes[j].doc.cursors[ci].anchor = fcore.clamp_i(a.panes[j].doc.cursors[ci].anchor, 0, max_len)
+            a.panes[j].doc.cursors[ci].head = fcore.clamp_i(a.panes[j].doc.cursors[ci].head, 0, max_len)
+        }
+        max_sc := fcore.max_i(0, a.panes[j].doc.line_count() - 1)
+        a.panes[j].scroll_y = fcore.clamp_i(a.panes[j].scroll_y, 0, max_sc)
+        a.panes[j].cache_version = -1
+        a.panes[j].refresh_analysis()
+        if a.find_open && a.find_query.len > 0 {
+            a.panes[j].refresh_search(&a.find_query, &a.search_opts)
+        }
+    }
+}
+
+pub fn (a $&ForgeApp) sync_linked_panes_from(src_pi int) {
+    if src_pi < 0 || src_pi >= a.panes.len { << }
+    mp := a.panes[src_pi].doc.path + ""
+    mu := a.panes[src_pi].doc.is_untitled
+    a.sync_linked_panes_from_identity(src_pi, &mp, mu)
+}
+
+pub fn (a $&ForgeApp) sync_compat_split_fields() {
+    if a.groups.len == 0 || a.panes.len == 0 {
+        a.split_open = false
+        a.active_pane = 0
+        a.split_pane = 0
+        a.focused_side = 0
+        a.last_synced_active_pane = 0
+        <<
+    }
+    $agi := a.find_group_index(a.active_group_id)
+    if agi < 0 {
+        agi = 0
+        a.active_group_id = a.groups[0].id
+    }
+    if a.groups[agi].tabs.len > 0 {
+        a.groups[agi].active_pos = fcore.clamp_i(a.groups[agi].active_pos, 0, a.groups[agi].tabs.len - 1)
+    }
+    a.split_open = a.groups.len >= 2
+    act_pi := a.group_active_pane(agi)
+    a.active_pane = fcore.sel_i(act_pi >= 0, act_pi, 0)
+    a.last_synced_active_pane = a.active_pane
+    if a.groups.len >= 2 {
+        if a.split_root_idx >= 0 && a.split_root_idx < a.split_nodes.len && !a.split_nodes[a.split_root_idx].is_leaf {
+            a.split_vertical = a.split_nodes[a.split_root_idx].vertical
+            a.split_ratio_permille = a.split_nodes[a.split_root_idx].ratio_permille
+        }
+        $other_pi := a.active_pane
+        for oi in 0:a.groups.len {
+            if oi != agi {
+                cand := a.group_active_pane(oi)
+                if cand >= 0 {
+                    other_pi = cand
+                    <-
+                }
+            }
+        }
+        a.split_pane = other_pi
+        a.focused_side = fcore.sel_i(agi == 0, 0, 1)
+    } else {
+        a.split_pane = a.active_pane
+        a.focused_side = 0
+    }
+}
+
+pub fn (a $&ForgeApp) join_all_groups() {
+    if a.panes.len == 0 {
+        a.groups = []EditorGroup{}
+        a.split_nodes = []SplitNode{}
+        a.split_root_idx = -1
+        a.active_group_id = 0
+        a.sync_compat_split_fields()
+        a.needs_full_redraw = true
+        <<
+    }
+    keep_pi := fcore.clamp_i(a.active_pane_index(), 0, a.panes.len - 1)
+    $ordered := []fedit.EditorPane{}
+    $ord_tabs := []int{}
+    $new_act_pos := 0
+    for i in 0:a.panes.len {
+        if i == keep_pi {
+            new_act_pos = ordered.len
+            ord_tabs.push(ordered.len)
+            ordered.push(fedit.editor_pane_clone(&a.panes[keep_pi]))
+            ->
+        }
+        if same_doc_identity(&a.panes[i].doc, &a.panes[keep_pi].doc) { -> }
+        $dup := false
+        for k in 0:ordered.len {
+            if same_doc_identity(&a.panes[i].doc, &ordered[k].doc) {
+                dup = true
+                <-
+            }
+        }
+        if !dup {
+            ord_tabs.push(ordered.len)
+            ordered.push(fedit.editor_pane_clone(&a.panes[i]))
+        }
+    }
+    gid := fcore.max_i(1, a.next_group_id)
+    a.next_group_id = gid + 1
+    a.panes = ordered
+    a.groups = [EditorGroup{id: gid, tabs: ord_tabs, active_pos: new_act_pos}]
+    a.split_nodes = [SplitNode{is_leaf: true, group_id: gid, vertical: true, ratio_permille: 500, left_idx: -1, right_idx: -1}]
+    a.split_root_idx = 0
+    a.active_group_id = gid
+    a.sync_compat_split_fields()
+    a.needs_full_redraw = true
+}
+
+pub fn (a $&ForgeApp) ensure_groups_valid() {
+    if a.panes.len == 0 {
+        a.groups = []EditorGroup{}
+        a.split_nodes = []SplitNode{}
+        a.split_root_idx = -1
+        a.active_group_id = 0
+        a.sync_compat_split_fields()
+        <<
+    }
+    if !a.split_open && a.groups.len >= 2 {
+        a.join_all_groups()
+        <<
+    }
+    $valid := a.groups.len > 0 && a.split_root_idx >= 0 && a.split_root_idx < a.split_nodes.len
+    if valid {
+        $seen := []int{}
+        for _ in 0:a.panes.len { seen.push(0) }
+        for gi in 0:a.groups.len {
+            if a.groups[gi].tabs.len == 0 || find_leaf_node_for_group(&a.split_nodes, a.split_root_idx, a.groups[gi].id) < 0 {
+                valid = false
+                <-
+            }
+            for k in 0:a.groups[gi].tabs.len {
+                pi := a.groups[gi].tabs[k]
+                if pi < 0 || pi >= a.panes.len || seen[pi] != 0 {
+                    valid = false
+                    <-
+                }
+                seen[pi] = 1
+            }
+        }
+        if valid {
+            for i in 0:a.panes.len {
+                if seen[i] == 0 {
+                    valid = false
+                    <-
+                }
+            }
+        }
+    }
+    if !valid {
+        gid := fcore.max_i(1, a.next_group_id)
+        a.next_group_id = gid + 1
+        $tabs := []int{}
+        for i in 0:a.panes.len { tabs.push(i) }
+        a.groups = [EditorGroup{id: gid, tabs: tabs, active_pos: fcore.clamp_i(a.active_pane, 0, a.panes.len - 1)}]
+        a.split_nodes = [SplitNode{is_leaf: true, group_id: gid, vertical: true, ratio_permille: 500, left_idx: -1, right_idx: -1}]
+        a.split_root_idx = 0
+        a.active_group_id = gid
+        a.sync_compat_split_fields()
+        <<
+    }
+    if a.active_pane != a.last_synced_active_pane && a.active_pane >= 0 && a.active_pane < a.panes.len {
+        $gi := -1
+        $pos := -1
+        if a.find_pane_group_pos(a.active_pane, $&gi, $&pos) {
+            a.active_group_id = a.groups[gi].id
+            a.groups[gi].active_pos = pos
+        }
+    }
+    a.sync_compat_split_fields()
+}
+
+pub fn (a $&ForgeApp) split_group_with_pane(target_gid int, vertical bool, put_new_first bool, pane_idx int, ratio int) bool {
+    if a.groups.len >= MAX_SPLIT_GROUPS {
+        a.show_toast(fi18n.tr(a.locale, "forge.btn_split"), fi18n.tr(a.locale, "forge.split_max_toast"))
+        << false
+    }
+    leaf_idx := find_leaf_node_for_group(&a.split_nodes, a.split_root_idx, target_gid)
+    if leaf_idx < 0 || a.find_group_index(target_gid) < 0 { << false }
+    new_gid := fcore.max_i(1, a.next_group_id)
+    a.next_group_id = new_gid + 1
+    a.groups.push(EditorGroup{id: new_gid, tabs: [pane_idx], active_pos: 0})
+    old_i := a.split_nodes.len
+    a.split_nodes.push(SplitNode{is_leaf: true, group_id: target_gid, vertical: true, ratio_permille: 500, left_idx: -1, right_idx: -1})
+    new_i := a.split_nodes.len
+    a.split_nodes.push(SplitNode{is_leaf: true, group_id: new_gid, vertical: true, ratio_permille: 500, left_idx: -1, right_idx: -1})
+    a.split_nodes[leaf_idx] = SplitNode{is_leaf: false, group_id: 0, vertical: vertical, ratio_permille: fcore.clamp_i(ratio, 150, 850), left_idx: fcore.sel_i(put_new_first, new_i, old_i), right_idx: fcore.sel_i(put_new_first, old_i, new_i)}
+    a.active_group_id = new_gid
+    a.sync_compat_split_fields()
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn (a $&ForgeApp) collapse_group_by_id(gid int) {
+    gi := a.find_group_index(gid)
+    if gi < 0 { << }
+    $next_groups := []EditorGroup{}
+    for i in 0:a.groups.len {
+        if i != gi { next_groups.push(clone_editor_group(&a.groups[i])) }
+    }
+    leaf_idx := find_leaf_node_for_group(&a.split_nodes, a.split_root_idx, gid)
+    $sib_idx := -1
+    if leaf_idx >= 0 {
+        parent := find_parent_split_node(&a.split_nodes, a.split_root_idx, leaf_idx)
+        if parent >= 0 {
+            sib_idx = fcore.sel_i(a.split_nodes[parent].left_idx == leaf_idx, a.split_nodes[parent].right_idx, a.split_nodes[parent].left_idx)
+            gp := find_parent_split_node(&a.split_nodes, a.split_root_idx, parent)
+            if gp < 0 {
+                a.split_root_idx = sib_idx
+            } else if a.split_nodes[gp].left_idx == parent {
+                a.split_nodes[gp].left_idx = sib_idx
+            } else {
+                a.split_nodes[gp].right_idx = sib_idx
+            }
+        }
+    }
+    a.groups = next_groups
+    if a.groups.len == 0 {
+        a.split_nodes = []SplitNode{}
+        a.split_root_idx = -1
+        a.active_group_id = 0
+    } else if a.active_group_id == gid {
+        $next_gid := first_leaf_group_id(&a.split_nodes, sib_idx)
+        if next_gid <= 0 || a.find_group_index(next_gid) < 0 {
+            next_gid = a.groups[0].id
+        }
+        a.active_group_id = next_gid
+    }
+    a.sync_compat_split_fields()
+    a.needs_full_redraw = true
+}
+
+pub fn (a $&ForgeApp) split_group(target_gid int, vertical bool) bool {
+    a.ensure_groups_valid()
+    if a.groups.len >= MAX_SPLIT_GROUPS {
+        a.show_toast(fi18n.tr(a.locale, "forge.btn_split"), fi18n.tr(a.locale, "forge.split_max_toast"))
+        << false
+    }
+    gi := a.find_group_index(target_gid)
+    cur_pi := a.group_active_pane(gi)
+    if cur_pi < 0 { << false }
+    clone_p := fedit.editor_pane_clone(&a.panes[cur_pi])
+    a.panes.push(clone_p)
+    new_pi := a.panes.len - 1
+    << a.split_group_with_pane(target_gid, vertical, false, new_pi, 500)
+}
+
+pub fn (a $&ForgeApp) split_active_group(vertical bool) bool {
+    a.ensure_groups_valid()
+    << a.split_group(a.active_group_id, vertical)
+}
+
+pub fn (a $&ForgeApp) toggle_split() {
+    a.ensure_groups_valid()
+    if !a.is_split() {
+        _ := a.split_active_group(true)
+    } else {
+        a.join_all_groups()
+    }
+}
+
+pub fn (a $&ForgeApp) close_group_by_id(gid int) {
+    a.ensure_groups_valid()
+    if a.groups.len <= 1 { << }
+    gi := a.find_group_index(gid)
+    if gi < 0 { << }
+    $tabs_copy := []int{}
+    for i in 0:a.groups[gi].tabs.len { tabs_copy.push(a.groups[gi].tabs[i]) }
+    for i in 0:tabs_copy.len {
+        pi := tabs_copy[i]
+        if pi >= 0 && pi < a.panes.len && a.panes[pi].doc.dirty && a.linked_pane_count(pi) <= 1 {
+            a.switch_to_tab(pi)
+            a.prompt_close_tab(pi)
+            <<
+        }
+    }
+    // Remove highest pane indices first so remaining indices stay valid.
+    $k := 0
+    while k < tabs_copy.len {
+        $best := k
+        $j := k + 1
+        while j < tabs_copy.len {
+            if tabs_copy[j] > tabs_copy[best] { best = j }
+            j += 1
+        }
+        tmp := tabs_copy[k]
+        tabs_copy[k] = tabs_copy[best]
+        tabs_copy[best] = tmp
+        k += 1
+    }
+    for i in 0:tabs_copy.len {
+        a.force_close_tab(tabs_copy[i])
+    }
+}
+
+pub fn (a $&ForgeApp) toggle_split_orientation() {
+    a.ensure_groups_valid()
+    if !a.is_split() {
+        _ := a.split_active_group(false)
+        <<
+    }
+    leaf_idx := find_leaf_node_for_group(&a.split_nodes, a.split_root_idx, a.active_group_id)
+    $parent := find_parent_split_node(&a.split_nodes, a.split_root_idx, leaf_idx)
+    if parent < 0 { parent = a.split_root_idx }
+    if parent >= 0 && parent < a.split_nodes.len && !a.split_nodes[parent].is_leaf {
+        a.split_nodes[parent].vertical = !a.split_nodes[parent].vertical
+        a.sync_compat_split_fields()
+        a.needs_full_redraw = true
+    }
+}
+
+pub fn (a $&ForgeApp) swap_split_panes() {
+    a.ensure_groups_valid()
+    if !a.is_split() { << }
+    leaf_idx := find_leaf_node_for_group(&a.split_nodes, a.split_root_idx, a.active_group_id)
+    $parent := find_parent_split_node(&a.split_nodes, a.split_root_idx, leaf_idx)
+    if parent < 0 { parent = a.split_root_idx }
+    if parent >= 0 && parent < a.split_nodes.len && !a.split_nodes[parent].is_leaf {
+        tmp := a.split_nodes[parent].left_idx
+        a.split_nodes[parent].left_idx = a.split_nodes[parent].right_idx
+        a.split_nodes[parent].right_idx = tmp
+        a.sync_compat_split_fields()
+        a.needs_full_redraw = true
+    }
+}
+
+pub fn (a $&ForgeApp) equalize_splits() {
+    for i in 0:a.split_nodes.len {
+        if !a.split_nodes[i].is_leaf {
+            a.split_nodes[i].ratio_permille = 500
+        }
+    }
+    a.sync_compat_split_fields()
+    a.needs_full_redraw = true
+}
+
+fn (a &ForgeApp) ordered_group_ids() []int {
+    $ids := []int{}
+    if a.group_rects.len == a.groups.len && a.group_rects.len > 0 {
+        for i in 0:a.group_rects.len { ids.push(a.group_rects[i].group_id) }
+        << ids
+    }
+    for i in 0:a.groups.len { ids.push(a.groups[i].id) }
+    << ids
+}
+
+pub fn (a $&ForgeApp) focus_group_delta(delta int) {
+    a.ensure_groups_valid()
+    ids := a.ordered_group_ids()
+    if ids.len <= 1 { << }
+    $cur := 0
+    for i in 0:ids.len {
+        if ids[i] == a.active_group_id {
+            cur = i
+            <-
+        }
+    }
+    $nxt := (cur + delta) % ids.len
+    if nxt < 0 { nxt += ids.len }
+    a.active_group_id = ids[nxt]
+    a.sync_compat_split_fields()
+    a.needs_full_redraw = true
+}
+
+pub fn (a $&ForgeApp) focus_group_by_order(ord int) bool {
+    a.ensure_groups_valid()
+    ids := a.ordered_group_ids()
+    if ord < 0 || ord >= ids.len { << false }
+    a.active_group_id = ids[ord]
+    a.sync_compat_split_fields()
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn (a $&ForgeApp) move_tab_to_group(src_pane int, target_gid int, insert_pos int) bool {
+    a.ensure_groups_valid()
+    $src_gi := -1
+    $src_pos := -1
+    if !a.find_pane_group_pos(src_pane, $&src_gi, $&src_pos) { << false }
+    dst_gi := a.find_group_index(target_gid)
+    if dst_gi < 0 { << false }
+    src_gid := a.groups[src_gi].id
+
+    if src_gid == target_gid {
+        n := a.groups[src_gi].tabs.len
+        if n <= 1 { << false }
+        $dst := insert_pos
+        if dst > src_pos { dst -= 1 }
+        dst = fcore.clamp_i(dst, 0, n - 1)
+        if dst == src_pos { << false }
+        $rem := []int{}
+        for i in 0:n {
+            if i != src_pos { rem.push(a.groups[src_gi].tabs[i]) }
+        }
+        $next := []int{}
+        $ins := false
+        for i in 0:rem.len {
+            if i == dst {
+                next.push(src_pane)
+                ins = true
+            }
+            next.push(rem[i])
+        }
+        if !ins { next.push(src_pane) }
+        a.groups[src_gi].tabs = next
+        a.groups[src_gi].active_pos = dst
+        a.active_group_id = target_gid
+        a.sync_compat_split_fields()
+        a.needs_full_redraw = true
+        << true
+    }
+
+    // If destination group already holds a linked view of the same doc, sync & close duplicate.
+    for k in 0:a.groups[dst_gi].tabs.len {
+        ex_pi := a.groups[dst_gi].tabs[k]
+        if ex_pi >= 0 && ex_pi < a.panes.len && same_doc_identity(&a.panes[src_pane].doc, &a.panes[ex_pi].doc) {
+            a.sync_linked_panes_from(src_pane)
+            a.active_group_id = target_gid
+            a.groups[dst_gi].active_pos = k
+            a.force_close_tab(src_pane)
+            << true
+        }
+    }
+
+    // Detach from source group.
+    $src_next := []int{}
+    for i in 0:a.groups[src_gi].tabs.len {
+        if i != src_pos { src_next.push(a.groups[src_gi].tabs[i]) }
+    }
+    src_next_len := src_next.len
+    a.groups[src_gi].tabs = src_next
+    if src_next_len > 0 {
+        a.groups[src_gi].active_pos = fcore.clamp_i(a.groups[src_gi].active_pos, 0, src_next_len - 1)
+    }
+
+    // Insert into destination group.
+    dst_pos := fcore.clamp_i(insert_pos, 0, a.groups[dst_gi].tabs.len)
+    $dst_next := []int{}
+    $ins := false
+    for i in 0:a.groups[dst_gi].tabs.len {
+        if i == dst_pos {
+            dst_next.push(src_pane)
+            ins = true
+        }
+        dst_next.push(a.groups[dst_gi].tabs[i])
+    }
+    if !ins { dst_next.push(src_pane) }
+    a.groups[dst_gi].tabs = dst_next
+    a.groups[dst_gi].active_pos = dst_pos
+    a.active_group_id = target_gid
+
+    if src_next_len == 0 {
+        a.collapse_group_by_id(src_gid)
+    } else {
+        a.sync_compat_split_fields()
+    }
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn (a $&ForgeApp) split_move_tab_to_group(src_pane int, target_gid int, drop_kind int) bool {
+    a.ensure_groups_valid()
+    $src_gi := -1
+    $src_pos := -1
+    if !a.find_pane_group_pos(src_pane, $&src_gi, $&src_pos) { << false }
+    if a.find_group_index(target_gid) < 0 { << false }
+    src_gid := a.groups[src_gi].id
+    if src_gid == target_gid && a.groups[src_gi].tabs.len <= 1 { << false }
+
+    vertical := drop_kind == DROP_SPLIT_LEFT || drop_kind == DROP_SPLIT_RIGHT
+    put_first := drop_kind == DROP_SPLIT_LEFT || drop_kind == DROP_SPLIT_TOP
+
+    old_tabs := clone_editor_group(&a.groups[src_gi])
+    $src_next := []int{}
+    for i in 0:a.groups[src_gi].tabs.len {
+        if i != src_pos { src_next.push(a.groups[src_gi].tabs[i]) }
+    }
+    src_next_len := src_next.len
+    a.groups[src_gi].tabs = src_next
+    if src_next_len > 0 {
+        a.groups[src_gi].active_pos = fcore.clamp_i(a.groups[src_gi].active_pos, 0, src_next_len - 1)
+    }
+
+    if !a.split_group_with_pane(target_gid, vertical, put_first, src_pane, 500) {
+        a.groups[src_gi] = old_tabs
+        << false
+    }
+    if src_next_len == 0 {
+        a.collapse_group_by_id(src_gid)
+    } else {
+        a.sync_compat_split_fields()
+    }
+    a.needs_full_redraw = true
+    << true
+}
+
+fn collect_split_tree_layout(
+    nodes &[]SplitNode,
+    groups &[]EditorGroup,
+    idx int,
+    x int,
+    y int,
+    w int,
+    h int,
+    is_split bool,
+    out_rects $&[]GroupLayoutHit,
+    out_divs $&[]SplitDividerHit
+) {
+    if idx < 0 || idx >= nodes.len { << }
+    nd := nodes[idx]
+    if nd.is_leaf {
+        $gi := -1
+        for i in 0:groups.len {
+            if groups[i].id == nd.group_id {
+                gi = i
+                <-
+            }
+        }
+        th_h := fcore.sel_i(is_split, GROUP_TABBAR_H, 0)
+        out_rects.push(GroupLayoutHit{group_id: nd.group_id, group_idx: gi, x: x, y: y, w: w, h: h, tab_y: y, tab_h: th_h, body_x: x, body_y: y + th_h, body_w: w, body_h: fcore.max_i(48, h - th_h), tab_xs: []int{}, tab_ws: []int{}})
+        <<
+    }
+    if nd.vertical {
+        min_w := fcore.min_i(GROUP_MIN_W, fcore.max_i(40, (w - 1) / 2))
+        w1 := fcore.clamp_i(((w - 1) * nd.ratio_permille) / 1000, min_w, fcore.max_i(min_w, w - 1 - min_w))
+        w2 := fcore.max_i(40, w - 1 - w1)
+        div_x := x + w1
+        out_divs.push(SplitDividerHit{node_idx: idx, vertical: true, x: div_x - 4, y: y, w: 9, h: h, parent_x: x, parent_y: y, parent_w: w, parent_h: h})
+        collect_split_tree_layout(nodes, groups, nd.left_idx, x, y, w1, h, is_split, out_rects, out_divs)
+        collect_split_tree_layout(nodes, groups, nd.right_idx, div_x + 1, y, w2, h, is_split, out_rects, out_divs)
+    } else {
+        min_h := fcore.min_i(GROUP_MIN_H, fcore.max_i(40, (h - 1) / 2))
+        h1 := fcore.clamp_i(((h - 1) * nd.ratio_permille) / 1000, min_h, fcore.max_i(min_h, h - 1 - min_h))
+        h2 := fcore.max_i(40, h - 1 - h1)
+        div_y := y + h1
+        out_divs.push(SplitDividerHit{node_idx: idx, vertical: false, x: x, y: div_y - 4, w: w, h: 9, parent_x: x, parent_y: y, parent_w: w, parent_h: h})
+        collect_split_tree_layout(nodes, groups, nd.left_idx, x, y, w, h1, is_split, out_rects, out_divs)
+        collect_split_tree_layout(nodes, groups, nd.right_idx, x, div_y + 1, w, h2, is_split, out_rects, out_divs)
+    }
+}
+
+pub fn (a $&ForgeApp) layout_split_tree(ed_x int, top_h int, ed_w int, ed_h int, px int, py int) {
+    $rects := []GroupLayoutHit{}
+    $divs := []SplitDividerHit{}
+    if a.groups.len > 0 && a.split_root_idx >= 0 && a.split_root_idx < a.split_nodes.len {
+        collect_split_tree_layout(&a.split_nodes, &a.groups, a.split_root_idx, ed_x, top_h, ed_w, ed_h, a.groups.len >= 2, $&rects, $&divs)
+    }
+    a.group_rects = rects
+    a.split_divs = divs
+    $hdrs := []SplitHeaderHit{}
+    for i in 0:a.group_rects.len {
+        gr := &a.group_rects[i]
+        pi := a.group_active_pane(gr.group_idx)
+        if pi >= 0 && pi < a.panes.len {
+            a.panes[pi].viewport = frend.EditorViewport{x: gr.body_x, y: gr.body_y, w: gr.body_w, h: gr.body_h, pad_x: px, pad_y: py, focused: gr.group_id == a.active_group_id}
+        }
+        if a.groups.len >= 2 {
+            hdrs.push(SplitHeaderHit{side: i, pane_idx: fcore.sel_i(pi >= 0, pi, 0), x: gr.x, y: gr.tab_y, w: gr.w, h: gr.tab_h, body_x: gr.body_x, body_y: gr.body_y, body_w: gr.body_w, body_h: gr.body_h})
+        }
+    }
+    a.split_hdrs = hdrs
+}

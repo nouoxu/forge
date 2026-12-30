@@ -72,6 +72,8 @@ pub fn (a $&ForgeApp) save_active_as(raw_path &string, target_enc int, target_cr
     if parent.len > 0 && parent != "." && !plat.fs_exists(&parent) {
         _ := plat.fs_mkdir(&parent)
     }
+    old_path := a.panes[pi].doc.path + ""
+    old_untitled := a.panes[pi].doc.is_untitled
     a.panes[pi].doc.path = norm + ""
     a.panes[pi].doc.title = fcore.path_basename(&norm)
     a.panes[pi].doc.is_untitled = false
@@ -90,6 +92,7 @@ pub fn (a $&ForgeApp) save_active_as(raw_path &string, target_enc int, target_cr
     }
     a.panes[pi].doc.mark_saved()
     a.panes[pi].refresh_analysis()
+    a.sync_linked_panes_from_identity(pi, &old_path, old_untitled)
     a.update_sidebar_file_size(&norm, data.len)
     if fcore.is_skin_file(&norm) {
         a.hot_reload_skin_file(&norm, &data)
@@ -108,6 +111,7 @@ pub fn (a $&ForgeApp) set_active_encoding(enc int) {
     if pi < 0 || enc < 0 || enc >= fcore.ENC_COUNT { << }
     a.panes[pi].doc.encoding = enc
     a.panes[pi].doc.mark_meta_dirty()
+    a.sync_linked_panes_from(pi)
     a.show_toast(fi18n.tr(a.locale, "forge.enc_converted"), fcore.encoding_name(enc))
     a.needs_full_redraw = true
 }
@@ -116,6 +120,7 @@ pub fn (a $&ForgeApp) reopen_active_with_encoding(enc int) {
     pi := a.active_pane_index()
     if pi < 0 || enc < 0 || enc >= fcore.ENC_COUNT { << }
     if a.panes[pi].reopen_with_encoding(enc) {
+        a.sync_linked_panes_from(pi)
         a.show_toast(fi18n.tr(a.locale, "forge.enc_reopened"), fcore.encoding_name(enc))
     } else {
         a.show_toast("Error", fi18n.tr(a.locale, "forge.status_ro"))
@@ -151,11 +156,10 @@ pub fn render_save_as_modal(raster $&plat.SwRaster, fonts $&frend.FontContext, a
 
     raster.fill_rounded_top_rect(px + 1, py + 1, pw - 2, 35, fcore.max_i(2, cr - 1), th.surface_bg)
     raster.fill_rect(px + 1, py + 36, pw - 2, 1, bdr)
+    cl_hov := fcore.rect_contains(px + 2, py + 2, 32, 32, app.hover_x, app.hover_y)
+    draw_modal_close_box(raster, th, px + 2, py + 2, 8, cl_hov)
     ttl := fi18n.tr(loc, "forge.save_as_title")
-    _ := fonts.draw_ui_text_cy(raster, px + 16, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 10, py + 1, px + pw - 42, py + 36)
-    cl_hov := fcore.rect_contains(px + pw - 34, py + 6, 24, 24, app.hover_x, app.hover_y)
-    if cl_hov { raster.fill_rounded_rect(px + pw - 34, py + 6, 24, 24, 4, th.elevated_bg) }
-    raster.draw_vec_close(px + pw - 22, py + 18, 4, fcore.sel_i(cl_hov, th.fg_rgb, th.muted_rgb))
+    _ := fonts.draw_ui_text_cy(raster, px + 44, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 42, py + 1, px + pw - 16, py + 36)
 
     $dir_s := fcore.normalize_rel_path(&app.root_dir)
     if dir_s.len == 0 || dir_s == "." {
@@ -202,7 +206,7 @@ pub fn handle_save_as_click(a $&ForgeApp, mx int, my int) bool {
         a.needs_full_redraw = true
         << true
     }
-    if fcore.rect_contains(px + pw - 34, py + 6, 24, 24, mx, my) {
+    if fcore.rect_contains(px + 2, py + 2, 32, 32, mx, my) {
         a.save_as_open = false
         a.on_save_as_cancelled()
         a.needs_full_redraw = true

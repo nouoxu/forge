@@ -314,8 +314,6 @@ fn init_workbench_session(cfg fcore.ForgeConfig, opts &CliOptions, fonts &frend.
             parse_file_loc(&opts.open_files[i], $&fp, $&ln, $&cl)
             app.open_file(fp, ln, cl, fonts)
         }
-    } else {
-        app.new_xu_file()
     }
     if opts.read_only {
         for i in 0:app.panes.len { app.panes[i].doc.read_only = true }
@@ -657,6 +655,7 @@ fn main() {
     if !opts.explicit_dir && opts.open_files.len == 0 {
         raw_sess := plat.platform_load_session()
         sess = fcore.parse_session_xun(&raw_sess)
+        if sess.tabs.len == 0 { sess.has_sidebar_state = false }
         if sess.workspace.len > 0 && plat.fs_is_dir(&sess.workspace) {
             opts.root_dir = sess.workspace + ""
         }
@@ -691,7 +690,7 @@ fn main() {
             ev := read_ev_i32(&evs, off + 12)
             off += 16
             if ek == 1 {
-                plat.host_desktop_set_titlebar_drag($&win, app.is_titlebar_drag_region(ex, ey, $&fonts))
+                plat.host_desktop_set_titlebar_drag($&win, !app.window_maximized && app.is_titlebar_drag_region(ex, ey, $&fonts))
                 cshape := app.hover_cursor_shape(ex, ey)
                 if cshape != last_cur_shape {
                     last_cur_shape = cshape
@@ -727,6 +726,7 @@ fn main() {
                 if plat.host_desktop_window_size(&win, $&nw, $&nh) {
                     plat.set_fb_size(nw, nh)
                     plat.set_fb_dpr(plat.host_desktop_pixel_scale(&win))
+                    app.window_maximized = plat.host_desktop_is_maximized(&win)
                     app.layout(nw, nh)
                     app.needs_full_redraw = true
                     dirty = true
@@ -747,7 +747,21 @@ fn main() {
         }
         if app.request_toggle_max {
             app.request_toggle_max = false
-            _ := plat.host_desktop_toggle_maximize($&win)
+            app.window_maximized = plat.host_desktop_toggle_maximize($&win)
+            if app.window_maximized { plat.host_desktop_set_titlebar_drag($&win, false) }
+            $nw := app.width
+            $nh := app.height
+            if plat.host_desktop_window_size(&win, $&nw, $&nh) {
+                plat.set_fb_size(nw, nh)
+                app.layout(nw, nh)
+            }
+            app.needs_full_redraw = true
+            dirty = true
+        }
+        if app.request_toggle_pin {
+            app.request_toggle_pin = false
+            _ := plat.host_desktop_set_always_on_top($&win, app.window_pinned)
+            dirty = true
         }
         if dirty || app.needs_full_redraw {
             raster.reset_dirty()
@@ -762,6 +776,9 @@ fn main() {
             if pi >= 0 {
                 wt := app.panes[pi].doc.title + fcore.sel_s(app.panes[pi].doc.dirty, " * — Forge", " — Forge")
                 plat.host_desktop_set_title($&win, &wt)
+            } else {
+                wt0 := "天工 Forge"
+                plat.host_desktop_set_title($&win, &wt0)
             }
             dy0 := raster.dirty_y0
             dy1 := raster.dirty_y1

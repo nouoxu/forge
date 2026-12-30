@@ -59,7 +59,12 @@ pub const PREFS_VIEW4_Y = 378
 pub const PREFS_LOC_Y = 428
 
 pub const TOOLBAR_BTN_COUNT = 7
-pub const TOOLBAR_RIGHT_W = 264
+pub const TOOLBAR_BTN_W = 28
+pub const TOOLBAR_BTN_H = 24
+pub const TOOLBAR_TRAY_Y = 7
+pub const TOOLBAR_TRAY_H = 30
+pub const TOOLBAR_BTN_Y = 10
+pub const TOOLBAR_RIGHT_W = 250
 
 pub const SIDEBAR_HDR_H = 33
 pub const SIDEBAR_LIST_Y = 40
@@ -88,7 +93,7 @@ pub struct StatusbarLayout {
 }
 
 pub fn prefs_tab_bar_w(pw int) int {
-    << fcore.max_i(220, pw - 92)
+    << fcore.max_i(220, pw - 76)
 }
 
 pub fn seg_group_hit(mx int, x int, w int, count int) int {

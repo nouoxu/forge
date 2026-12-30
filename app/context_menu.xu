@@ -4,6 +4,7 @@ fcore #forge/core
 fi18n #forge/i18n
 plat #forge/platform
 frend #forge/render
+fedit #forge/editor
 
 const CTX_ROW_H = 28
 const CTX_SEP_H = 9
@@ -158,13 +159,19 @@ fn ctx_build_tab_menu(a &ForgeApp, loc int, tab_idx int) []ContextMenuItem {
         ctx_push_item($&items, "tab_close_others", fi18n.tr(loc, "forge.ctx_close_others"), "", a.panes.len > 1)
         ctx_push_item($&items, "tab_close_saved", fi18n.tr(loc, "forge.ctx_close_saved"), "", a.panes.len > 1)
         ctx_push_sep($&items)
-        ctx_push_item($&items, "split", fi18n.tr(loc, "forge.btn_split"), plat.platform_shortcut("\\"), true)
+        ctx_push_item($&items, "split_right", fi18n.tr(loc, "forge.split_right_tip"), plat.platform_shortcut("\\"), true)
+        ctx_push_item($&items, "split_down", fi18n.tr(loc, "forge.split_down_tip"), plat.platform_shortcut("Shift+\\"), true)
+        if a.is_split() {
+            ctx_push_item($&items, "close_group", fi18n.tr(loc, "forge.split_close_group_tip"), "", true)
+            ctx_push_item($&items, "join_groups", fi18n.tr(loc, "forge.ctx_join_groups"), "", true)
+        }
         ctx_push_item($&items, "copy_path", fi18n.tr(loc, "forge.ctx_copy_path"), "", has_path)
         ctx_push_item($&items, "new_file", fi18n.tr(loc, "forge.btn_new"), plat.platform_shortcut("N"), true)
     } else {
         ctx_push_item($&items, "new_file", fi18n.tr(loc, "forge.btn_new"), plat.platform_shortcut("N"), true)
         ctx_push_item($&items, "open_ws", fi18n.tr(loc, "forge.ws_title") + "...", plat.platform_shortcut("O"), true)
-        ctx_push_item($&items, "split", fi18n.tr(loc, "forge.btn_split"), plat.platform_shortcut("\\"), true)
+        ctx_push_item($&items, "split_right", fi18n.tr(loc, "forge.split_right_tip"), plat.platform_shortcut("\\"), true)
+        ctx_push_item($&items, "split_down", fi18n.tr(loc, "forge.split_down_tip"), plat.platform_shortcut("Shift+\\"), true)
     }
     << items
 }
@@ -249,15 +256,39 @@ pub fn (a $&ForgeApp) handle_right_click(mx int, my int, mods int, fonts $&frend
     statusbar_h := a.statusbar_height()
     out_h := a.effective_output_h()
 
-    // 1. Tab bar (compact inline tabs or full top/bottom strip)
+    // 1. Tab bar (split group tab bars, compact inline tabs, or full top/bottom strip)
+    if a.is_split() {
+        compute_group_tab_hit_boxes(a, fonts)
+        for ri in 0:a.group_rects.len {
+            gx := a.group_rects[ri].x
+            gy := a.group_rects[ri].tab_y
+            gw := a.group_rects[ri].w
+            gh := a.group_rects[ri].tab_h
+            gid := a.group_rects[ri].group_id
+            if gh > 0 && fcore.rect_contains(gx, gy, gw, gh, mx, my) {
+                a.active_group_id = gid
+                a.sync_compat_split_fields()
+                gi := a.find_group_index(gid)
+                $hit := -1
+                if gi >= 0 {
+                    cnt := fcore.min_i(a.group_rects[ri].tab_xs.len, a.groups[gi].tabs.len)
+                    for k in 0:cnt {
+                        if mx >= a.group_rects[ri].tab_xs[k] && mx < a.group_rects[ri].tab_xs[k] + a.group_rects[ri].tab_ws[k] {
+                            hit = a.groups[gi].tabs[k]
+                            <-
+                        }
+                    }
+                }
+                tp := fcore.sel_s(hit >= 0, a.panes[hit].doc.path + "", "")
+                << ctx_open_menu(a, fonts, mx, my, ctx_build_tab_menu(a, loc, hit), hit, -1, tp)
+            }
+        }
+    }
     if a.cfg.chrome_style == fcore.CHROME_COMPACT && a.is_tabbar_visible() && my >= 9 && my <= 35 {
-        $pill_x := 0
-        $pill_w := 0
-        _ := toolbar_skin_pill_bounds(fonts, a, $&pill_x, $&pill_w)
-        left_x := fcore.sel_i(plat.platform_has_left_controls(), 80, 16)
-        $tx := left_x + 34
-        clip_x1 := fcore.sel_i(pill_w > 0, pill_x - 14, a.width - TOOLBAR_RIGHT_W - 16)
-        if mx >= left_x + 34 && mx < clip_x1 {
+        left_x := plat.win_ctrl_left_inset(&a.win_ctrl_policy)
+        $tx := left_x
+        clip_x1 := a.width - TOOLBAR_RIGHT_W - 14
+        if mx >= left_x && mx < clip_x1 {
             $hit := -1
             for ti in 0:a.panes.len {
                 label := a.panes[ti].doc.title + ""
@@ -333,18 +364,17 @@ pub fn (a $&ForgeApp) handle_right_click(mx int, my int, mods int, fonts $&frend
         << ctx_open_menu(a, fonts, mx, my, items, -1, -1, "")
     }
 
-    // 5. Editor canvas & minimap (respects split-pane focus)
+    // 5. Editor canvas & minimap (respects split-group focus)
     if a.panes.len > 0 && my >= top_h && my < a.height - bot_h - out_h && mx >= ed_x && mx < ed_x + ed_w {
-        $pi := fcore.clamp_i(a.active_pane, 0, a.panes.len - 1)
-        if a.split_open {
-            div_x := a.panes[pi].viewport.x + a.panes[pi].viewport.w
-            if mx >= div_x + 1 {
-                a.focused_side = 1
-                pi = fcore.clamp_i(a.split_pane, 0, a.panes.len - 1)
-            } else {
-                a.focused_side = 0
+        if a.is_split() {
+            ri := a.find_group_rect_at(mx, my)
+            if ri >= 0 {
+                a.active_group_id = a.group_rects[ri].group_id
+                a.sync_compat_split_fields()
             }
         }
+        pi := a.active_pane_index()
+        if pi < 0 { << false }
         vp := &a.panes[pi].viewport
         mm_w := frend.minimap_width(&a.cfg, vp.w)
         if mm_w > 0 && mx >= vp.x + vp.w - mm_w {
@@ -353,30 +383,67 @@ pub fn (a $&ForgeApp) handle_right_click(mx int, my int, mods int, fonts $&frend
         a.panes[pi].prepare_context_menu_cursor(mx, my, &a.cfg, fonts)
         << ctx_open_menu(a, fonts, mx, my, ctx_build_editor_menu(a, loc, pi), pi, -1, a.panes[pi].doc.path + "")
     }
+    if a.panes.len == 0 && my >= top_h && my < a.height - bot_h - out_h && mx >= ed_x && mx < ed_x + ed_w {
+        $items := []ContextMenuItem{}
+        ctx_push_item($&items, "new_file", fi18n.tr(loc, "forge.btn_new"), plat.platform_shortcut("N"), true)
+        ctx_push_item($&items, "quick_open", fi18n.tr(loc, "forge.empty_quick_open"), plat.platform_shortcut("P"), true)
+        ctx_push_item($&items, "open_ws", fi18n.tr(loc, "forge.ws_title") + "...", plat.platform_shortcut("O"), true)
+        ctx_push_sep($&items)
+        ctx_push_item($&items, "toggle_sidebar", fi18n.tr(loc, "forge.btn_sidebar"), plat.platform_shortcut("B"), true)
+        ctx_push_item($&items, "open_prefs", fi18n.tr(loc, "forge.btn_prefs") + "...", plat.platform_shortcut(","), true)
+        ctx_push_item($&items, "open_skins", fi18n.tr(loc, "forge.btn_skins") + "...", "", true)
+        << ctx_open_menu(a, fonts, mx, my, items, -1, -1, "")
+    }
     << false
 }
 
 fn ctx_close_other_tabs(a $&ForgeApp, keep_idx0 int) {
-    $keep := fcore.clamp_i(keep_idx0, 0, a.panes.len - 1)
-    $i := a.panes.len - 1
-    while i >= 0 {
-        if i != keep && !a.panes[i].doc.dirty {
-            a.force_close_tab(i)
-            if i < keep { keep -= 1 }
-        }
-        i -= 1
+    a.ensure_groups_valid()
+    $gi := -1
+    $pos := -1
+    if !a.find_pane_group_pos(keep_idx0, $&gi, $&pos) { << }
+    gid := a.groups[gi].id
+    $others := []int{}
+    for k in 0:a.groups[gi].tabs.len {
+        pi := a.groups[gi].tabs[k]
+        if pi != keep_idx0 { others.push(pi) }
     }
-    for j in 0:a.panes.len {
-        if j != keep && a.panes[j].doc.dirty {
-            a.close_tab(j)
-            <<
+    // Sort descending so force_close_tab preserves remaining indices.
+    $m := 0
+    while m < others.len {
+        $best := m
+        $j := m + 1
+        while j < others.len {
+            if others[j] > others[best] { best = j }
+            j += 1
+        }
+        tmp := others[m]
+        others[m] = others[best]
+        others[best] = tmp
+        m += 1
+    }
+    for i in 0:others.len {
+        pi := others[i]
+        if pi >= 0 && pi < a.panes.len && (!a.panes[pi].doc.dirty || a.linked_pane_count(pi) > 1) {
+            a.force_close_tab(pi)
+        }
+    }
+    ogi := a.find_group_index(gid)
+    if ogi >= 0 {
+        act_pi := a.active_pane_index()
+        for k in 0:a.groups[ogi].tabs.len {
+            pi := a.groups[ogi].tabs[k]
+            if pi >= 0 && pi < a.panes.len && a.panes[pi].doc.dirty && a.linked_pane_count(pi) <= 1 && (act_pi < 0 || !same_doc_identity(&a.panes[pi].doc, &a.panes[act_pi].doc)) {
+                a.close_tab(pi)
+                <<
+            }
         }
     }
 }
 
 fn ctx_close_saved_tabs(a $&ForgeApp) {
     $i := a.panes.len - 1
-    while i >= 0 && a.panes.len > 1 {
+    while i >= 0 {
         if !a.panes[i].doc.dirty {
             a.force_close_tab(i)
         }
@@ -388,20 +455,29 @@ pub fn execute_context_menu_action(a $&ForgeApp, item_id &string, target_tab int
     pi := fcore.sel_i(target_tab >= 0 && target_tab < a.panes.len, target_tab, a.active_pane_index())
     if *item_id == "cut" && pi >= 0 {
         _ := a.panes[pi].handle_key_down(120, fcore.MOD_CMD, &a.cfg, fonts)
+        a.sync_linked_panes_from(pi)
     } else if *item_id == "copy" && pi >= 0 {
         _ := a.panes[pi].handle_key_down(99, fcore.MOD_CMD, &a.cfg, fonts)
     } else if *item_id == "paste" && pi >= 0 {
         _ := a.panes[pi].handle_key_down(118, fcore.MOD_CMD, &a.cfg, fonts)
+        a.sync_linked_panes_from(pi)
     } else if *item_id == "select_all" && pi >= 0 {
         _ := a.panes[pi].handle_key_down(97, fcore.MOD_CMD, &a.cfg, fonts)
     } else if *item_id == "comment" && pi >= 0 {
         _ := a.panes[pi].handle_key_down(47, fcore.MOD_CMD, &a.cfg, fonts)
+        a.sync_linked_panes_from(pi)
     } else if *item_id == "find" {
         a.open_find_bar(false)
     } else if *item_id == "goto" {
+        if a.panes.len == 0 { << }
         a.goto_open = true
         a.goto_buf = ""
         a.find_open = false
+    } else if *item_id == "quick_open" {
+        a.quick_open = true
+        a.quick_query = ""
+        a.quick_sel = 0
+        a.palette_open = false
     } else if *item_id == "format" {
         a.format_active()
     } else if *item_id == "save" || *item_id == "tab_save" {
@@ -416,8 +492,16 @@ pub fn execute_context_menu_action(a $&ForgeApp, item_id &string, target_tab int
         ctx_close_other_tabs(a, target_tab)
     } else if *item_id == "tab_close_saved" {
         ctx_close_saved_tabs(a)
-    } else if *item_id == "split" {
-        a.toggle_split()
+    } else if *item_id == "split" || *item_id == "split_right" {
+        if target_tab >= 0 && target_tab < a.panes.len { a.switch_to_tab(target_tab) }
+        _ := a.split_active_group(true)
+    } else if *item_id == "split_down" {
+        if target_tab >= 0 && target_tab < a.panes.len { a.switch_to_tab(target_tab) }
+        _ := a.split_active_group(false)
+    } else if *item_id == "close_group" {
+        a.close_group_by_id(a.active_group_id)
+    } else if *item_id == "join_groups" {
+        a.join_all_groups()
     } else if *item_id == "new_file" {
         a.new_xu_file()
     } else if *item_id == "palette" {
@@ -432,16 +516,33 @@ pub fn execute_context_menu_action(a $&ForgeApp, item_id &string, target_tab int
     } else if *item_id == "sb_open" && target_path.len > 0 {
         a.open_file(*target_path + "", 0, 0, fonts)
     } else if *item_id == "sb_open_split" && target_path.len > 0 {
-        prev_i := fcore.clamp_i(a.active_pane, 0, fcore.max_i(0, a.panes.len - 1))
-        old_split := a.split_open
-        a.split_open = false
-        a.open_file(*target_path + "", 0, 0, fonts)
-        new_i := fcore.clamp_i(a.active_pane, 0, fcore.max_i(0, a.panes.len - 1))
-        a.active_pane = prev_i
-        a.split_pane = new_i
-        a.split_open = true
-        a.focused_side = 1
-        _ := old_split
+        if a.panes.len == 0 {
+            a.open_file(*target_path + "", 0, 0, fonts)
+            a.needs_full_redraw = true
+            <<
+        }
+        a.ensure_groups_valid()
+        if a.is_split() {
+            a.focus_group_delta(1)
+            a.open_file(*target_path + "", 0, 0, fonts)
+        } else {
+            norm := fcore.normalize_rel_path(target_path)
+            $existing_pi := -1
+            for i in 0:a.panes.len {
+                if fcore.normalize_rel_path(&a.panes[i].doc.path) == norm {
+                    existing_pi = i
+                    <-
+                }
+            }
+            pane := fcore.sel_i(existing_pi >= 0, 1, 0)
+            $np := fedit.editor_pane_open_file(norm)
+            if pane == 1 { np = fedit.editor_pane_clone(&a.panes[existing_pi]) }
+            a.panes.push(np)
+            new_pi := a.panes.len - 1
+            if !a.split_group_with_pane(a.active_group_id, true, false, new_pi, 500) {
+                a.open_file(*target_path + "", 0, 0, fonts)
+            }
+        }
     } else if *item_id == "sb_toggle_dir" && target_node >= 0 && target_node < a.sidebar_nodes.len {
         a.toggle_sidebar_dir(target_node)
     } else if *item_id == "sb_open_ws" && target_path.len > 0 {

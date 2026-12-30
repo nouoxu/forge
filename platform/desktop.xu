@@ -247,15 +247,17 @@ pub fn host_desktop_open(h $&HostDesktopWindow, title &string, w int, h_px int) 
         << false
     }
     hd_win_set_min_size(&win, 720, 460)
+    init_drag := xu_target_os() != PLAT_MACOS
     ht := window.HitTestMargins{
-        titlebar_height: fcore.TITLEBAR_H,
+        titlebar_height: fcore.sel_i(init_drag, fcore.TITLEBAR_H, 0),
         resize_border: 6,
-        drag_exclude_right: 470,
+        drag_exclude_right: 260,
         enabled: true
     }
     hd_win_set_hit_test(&win, &ht)
     hd_win_show(&win)
     hd_win_raise(&win)
+    host_native_configure_window(w, h_px)
     hd_win_start_text(&win)
     h.wins = [win]
     h.rgba = []u8{}
@@ -265,7 +267,7 @@ pub fn host_desktop_open(h $&HostDesktopWindow, title &string, w int, h_px int) 
     h.drop_hovering = false
     h.last_title = *title + ""
     h.last_focused = true
-    h.last_drag_ok = true
+    h.last_drag_ok = init_drag
     h.last_ime_key = -1
     h.wheel_acc_x = 0.0
     h.wheel_acc_y = 0.0
@@ -308,8 +310,17 @@ pub fn host_desktop_minimize(h $&HostDesktopWindow) {
     }
 }
 
+pub fn host_desktop_is_maximized(h &HostDesktopWindow) bool {
+    if !h.active || h.wins.len == 0 { << false }
+    $ov := false
+    if host_native_is_maximized_override($&ov) { << ov }
+    << h.wins[0].is_maximized()
+}
+
 pub fn host_desktop_toggle_maximize(h $&HostDesktopWindow) bool {
     if !h.active || h.wins.len == 0 { << false }
+    $ov := false
+    if host_native_toggle_maximize_override($&ov) { << ov }
     if h.wins[0].is_maximized() {
         hd_win_restore(&h.wins[0])
         << false
@@ -318,14 +329,19 @@ pub fn host_desktop_toggle_maximize(h $&HostDesktopWindow) bool {
     << true
 }
 
+pub fn host_desktop_set_always_on_top(h $&HostDesktopWindow, on bool) bool {
+    if !h.active || h.wins.len == 0 { << false }
+    << host_native_set_always_on_top(on)
+}
+
 pub fn host_desktop_set_titlebar_drag(h $&HostDesktopWindow, allow_drag bool) {
     if !h.active || h.wins.len == 0 || allow_drag == h.last_drag_ok { << }
     h.last_drag_ok = allow_drag
     ht := window.HitTestMargins{
-        titlebar_height: fcore.TITLEBAR_H,
+        titlebar_height: fcore.sel_i(allow_drag, fcore.TITLEBAR_H, 0),
         resize_border: 6,
-        drag_exclude_right: 0,
-        enabled: allow_drag
+        drag_exclude_right: 260,
+        enabled: true
     }
     hd_win_set_hit_test(&h.wins[0], &ht)
 }

@@ -7,10 +7,20 @@ ftools #forge/tools
 frend #forge/render
 
 pub fn find_bar_origin(a &ForgeApp, out_bx $&int, out_by $&int, out_bw $&int) {
+    if a.is_split() {
+        ri := a.find_group_rect_by_id(a.active_group_id)
+        if ri >= 0 {
+            gr := &a.group_rects[ri]
+            *out_bw = fcore.min_i(FIND_BAR_W, fcore.max_i(200, gr.body_w - 24))
+            *out_bx = fcore.max_i(gr.body_x + 8, gr.body_x + gr.body_w - *out_bw - 12)
+            *out_by = gr.body_y + 8
+            <<
+        }
+    }
     work_right := a.width - a.effective_studio_dock_w()
     *out_bw = fcore.min_i(FIND_BAR_W, fcore.max_i(220, work_right - 28))
     *out_bx = fcore.max_i(12, work_right - *out_bw - 16)
-    *out_by = a.chrome_top_height() + fcore.sel_i(a.split_open, SPLIT_HDR_H + 6, 8)
+    *out_by = a.chrome_top_height() + 8
 }
 
 fn render_sidebar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp, side_x int, top_y int, side_w int, side_h int) {
@@ -286,36 +296,32 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
     }
 
     if a.panes.len == 0 {
-        // nothing
-    } else if a.split_open && a.split_hdrs.len == 2 {
-        act_i := fcore.clamp_i(a.active_pane, 0, a.panes.len - 1)
-        spl_i := fcore.clamp_i(a.split_pane, 0, a.panes.len - 1)
-        a.panes[act_i].render(raster, fonts, &th_snap, &a.cfg, a.cursor_phase_on, &a.bg_img)
-        if spl_i != act_i {
-            a.panes[spl_i].render(raster, fonts, &th_snap, &a.cfg, a.cursor_phase_on, &a.bg_img)
-        } else {
-            vp_bak := a.panes[act_i].viewport
-            sh1 := &a.split_hdrs[1]
-            a.panes[act_i].viewport = frend.EditorViewport{x: sh1.body_x, y: sh1.body_y, w: sh1.body_w, h: sh1.body_h, pad_x: vp_bak.pad_x, pad_y: vp_bak.pad_y, focused: a.focused_side == 1}
-            a.panes[act_i].render(raster, fonts, &th_snap, &a.cfg, a.cursor_phase_on, &a.bg_img)
-            a.panes[act_i].viewport = vp_bak
+        ed_h_emp := fcore.max_i(120, a.height - top_h - bot_h - out_h)
+        render_empty_workspace(raster, fonts, a, ed_x, top_h, ed_w, ed_h_emp)
+    } else if a.is_split() {
+        compute_group_tab_hit_boxes(a, fonts)
+        for ri in 0:a.group_rects.len {
+            gr := &a.group_rects[ri]
+            pi := a.group_active_pane(gr.group_idx)
+            if pi >= 0 && pi < a.panes.len {
+                cur_on := a.cursor_phase_on && gr.group_id == a.active_group_id
+                a.panes[pi].render(raster, fonts, &th_snap, &a.cfg, cur_on, &a.bg_img)
+            }
         }
-        render_split_headers(raster, fonts, a)
-        ed_x_d := a.editor_origin_x()
-        ed_w_d := a.editor_area_w()
-        ed_h_d := fcore.max_i(120, a.height - top_h - bot_h - out_h)
-        if a.split_vertical {
-            div_x := a.split_hdrs[0].x + a.split_hdrs[0].w
-            d_hi := a.drag_kind == 2 || (a.hover_x >= div_x - 3 && a.hover_x <= div_x + 5 && a.hover_y >= top_h && a.hover_y < top_h + ed_h_d)
-            raster.fill_rect(div_x, top_h, fcore.sel_i(d_hi, 2, 1), ed_h_d, fcore.sel_i(d_hi, th_snap.accent_rgb, bdr))
-        } else {
-            div_y := a.split_hdrs[0].body_y + a.split_hdrs[0].body_h
-            d_hi := a.drag_kind == 2 || (a.hover_y >= div_y - 3 && a.hover_y <= div_y + 5 && a.hover_x >= ed_x_d && a.hover_x < ed_x_d + ed_w_d)
-            raster.fill_rect(ed_x_d, div_y, ed_w_d, fcore.sel_i(d_hi, 2, 1), fcore.sel_i(d_hi, th_snap.accent_rgb, bdr))
+        render_group_tab_bars(raster, fonts, a)
+        for di in 0:a.split_divs.len {
+            dv := &a.split_divs[di]
+            d_hi := (a.drag_kind == 2 && a.drag_div_node == dv.node_idx) || fcore.rect_contains(dv.x, dv.y, dv.w, dv.h, a.hover_x, a.hover_y)
+            d_col := fcore.sel_i(d_hi, th_snap.accent_rgb, bdr)
+            if dv.vertical {
+                raster.fill_rect(dv.x + 4, dv.y, fcore.sel_i(d_hi, 2, 1), dv.h, d_col)
+            } else {
+                raster.fill_rect(dv.x, dv.y + 4, dv.w, fcore.sel_i(d_hi, 2, 1), d_col)
+            }
         }
     } else {
-        act_i := fcore.clamp_i(a.active_pane, 0, a.panes.len - 1)
-        a.panes[act_i].render(raster, fonts, &th_snap, &a.cfg, a.cursor_phase_on, &a.bg_img)
+        act_i := a.active_pane_index()
+        if act_i >= 0 { a.panes[act_i].render(raster, fonts, &th_snap, &a.cfg, a.cursor_phase_on, &a.bg_img) }
     }
 
     if out_h > 0 {
@@ -330,20 +336,58 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
     }
 
     if a.cfg.chrome_style != fcore.CHROME_ZEN && a.confirm_mode == 0 && !a.ctx_menu.open && !a.palette_open && !a.quick_open && !a.save_as_open && !a.ws_modal.open {
-        if a.hover_y >= 8 && a.hover_y <= 36 {
+        if a.hover_y >= 0 && a.hover_y < fcore.TITLEBAR_H {
+            wbtn := plat.win_ctrl_hit_btn(&a.win_ctrl_policy, 0, 0, a.hover_x, a.hover_y)
+            if wbtn >= 0 {
+                slots := plat.win_ctrl_slots(&a.win_ctrl_policy)
+                $wc_ax := 16
+                $wc_ay := 16
+                for si in 0:slots.len {
+                    if slots[si] == wbtn {
+                        plat.win_ctrl_slot_center(slots.len, si, 0, 0, $&wc_ax, $&wc_ay)
+                    }
+                }
+                if wbtn == plat.WIN_BTN_CLOSE {
+                    draw_tooltip(raster, fonts, &th_snap, wc_ax, 46, fi18n.tr(a.locale, "forge.win_close"), a.width)
+                } else if wbtn == plat.WIN_BTN_MIN {
+                    draw_tooltip(raster, fonts, &th_snap, wc_ax, 46, fi18n.tr(a.locale, "forge.win_min"), a.width)
+                } else if wbtn == plat.WIN_BTN_MAX {
+                    mtip := fcore.sel_s(a.window_maximized, fi18n.tr(a.locale, "forge.win_restore"), fi18n.tr(a.locale, "forge.win_max"))
+                    draw_tooltip(raster, fonts, &th_snap, wc_ax, 46, mtip, a.width)
+                } else if wbtn == plat.WIN_BTN_PIN {
+                    ptip := fcore.sel_s(a.window_pinned, fi18n.tr(a.locale, "forge.win_unpin"), fi18n.tr(a.locale, "forge.win_pin"))
+                    draw_tooltip(raster, fonts, &th_snap, wc_ax, 46, ptip, a.width)
+                }
+            }
+        }
+        if a.hover_y >= TOOLBAR_BTN_Y && a.hover_y < TOOLBAR_BTN_Y + TOOLBAR_BTN_H {
             tips := [
                 fi18n.tr(a.locale, "forge.btn_save") + " (" + plat.platform_shortcut("S") + ")",
                 fi18n.tr(a.locale, "forge.btn_run") + " (" + plat.platform_shortcut("R") + ")",
                 fi18n.tr(a.locale, "forge.btn_find") + " (" + plat.platform_shortcut("F") + ")",
-                fi18n.tr(a.locale, "forge.btn_split") + " (" + plat.platform_shortcut("\\") + ")",
+                fi18n.tr(a.locale, "forge.split_right_tip") + " (" + plat.platform_shortcut("\\") + ")",
                 fi18n.tr(a.locale, "forge.btn_sidebar") + " (" + plat.platform_shortcut("B") + ")",
                 fi18n.tr(a.locale, "forge.btn_palette") + " (" + plat.platform_shortcut("K") + ")",
                 fi18n.tr(a.locale, "forge.btn_prefs") + " (" + plat.platform_shortcut(",") + ")"
             ]
             for bi in 0:TOOLBAR_BTN_COUNT {
                 bx := toolbar_btn_x(a.width, bi)
-                if a.hover_x >= bx && a.hover_x < bx + 30 {
-                    draw_tooltip(raster, fonts, &th_snap, bx + 15, 48, tips[bi], a.width)
+                if a.hover_x >= bx && a.hover_x < bx + TOOLBAR_BTN_W {
+                    draw_tooltip(raster, fonts, &th_snap, bx + TOOLBAR_BTN_W / 2, 48, tips[bi], a.width)
+                }
+            }
+        }
+        if a.is_split() {
+            for ri in 0:a.group_rects.len {
+                gr := &a.group_rects[ri]
+                if gr.tab_h > 0 && a.hover_y >= gr.tab_y + 4 && a.hover_y < gr.tab_y + gr.tab_h - 4 {
+                    if a.hover_x >= gr.x + gr.w - 66 && a.hover_x < gr.x + gr.w - 46 {
+                        draw_tooltip(raster, fonts, &th_snap, gr.x + gr.w - 56, gr.tab_y + gr.tab_h + 4, fi18n.tr(a.locale, "forge.split_right_tip"), a.width)
+                    } else if a.hover_x >= gr.x + gr.w - 44 && a.hover_x < gr.x + gr.w - 24 {
+                        draw_tooltip(raster, fonts, &th_snap, gr.x + gr.w - 34, gr.tab_y + gr.tab_h + 4, fi18n.tr(a.locale, "forge.split_down_tip"), a.width)
+                    } else if a.hover_x >= gr.x + gr.w - 22 && a.hover_x < gr.x + gr.w - 2 {
+                        draw_tooltip(raster, fonts, &th_snap, gr.x + gr.w - 12, gr.tab_y + gr.tab_h + 4, fi18n.tr(a.locale, "forge.split_close_group_tip"), a.width)
+                    }
                 }
             }
         }

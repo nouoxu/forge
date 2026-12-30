@@ -33,7 +33,7 @@ pub fn session_default() ForgeSession {
         split_vertical: true,
         split_tab: 0,
         split_ratio_permille: 500,
-        sidebar_open: true,
+        sidebar_open: false,
         sidebar_w: SIDEBAR_DEF_W,
         has_sidebar_state: false
     }

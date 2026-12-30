@@ -18,29 +18,49 @@ fn (s $&Suite) check(cond bool, msg string) {
     }
 }
 
+fn make_full_cfg() fcore.ForgeConfig {
+    $c := fcore.config_default()
+    c.chrome_style = fcore.CHROME_FULL
+    c.tab_bar_mode = fcore.TABBAR_TOP
+    << c
+}
+
+fn hash_rect(r $&plat.SwRaster, x0 int, y0 int, x1 int, y1 int) int {
+    base := r.pix_ptr() as usize
+    if base == usize(0) { << 0 }
+    $acc := 0
+    unsafe {
+        for y in y0:y1 {
+            if y < 0 || y >= r.height { -> }
+            for x in x0:x1 {
+                if x < 0 || x >= r.width { -> }
+                p := (base + usize((y * r.width + x) * 4)) as *raw u32
+                acc = (acc * 31 + int(*p)) & 0x7FFFFFFF
+            }
+        }
+    }
+    << acc
+}
+
 fn main() {
     $s := Suite{passed: 0, failed: 0}
-    $cfg := fcore.config_default()
-    cfg.chrome_style = fcore.CHROME_FULL
-    cfg.tab_bar_mode = fcore.TABBAR_TOP
-    $fonts := frend.font_context_new(cfg.font_size, cfg.line_height_pct, false)
-    $app := fapp.app_new(1280, 800, cfg, ".")
+    cfg0 := make_full_cfg()
+    $fonts := frend.font_context_new(cfg0.font_size, cfg0.line_height_pct, false)
+    $app := fapp.app_new(1280, 800, cfg0, ".")
     $raster := plat.sw_raster_new(1280, 800)
 
     app.open_file("main.xu", 1, 1, &fonts)
     app.open_file("config.xun", 1, 1, &fonts)
     app.open_file("xu.xun", 1, 1, &fonts)
-    s.check(app.panes.len == 3, "opened 3 tabs")
+    s.check(app.panes.len == 3 && app.groups.len == 1, "opened 3 tabs in 1 initial editor group")
     t0_path := app.panes[0].doc.path + ""
     t1_path := app.panes[1].doc.path + ""
     t2_path := app.panes[2].doc.path + ""
 
-    // Render to populate tab_hit_xs/ws
-    app.active_pane = 1
+    // 1) Reorder tab 0 past tab 2 in single-group tab strip
+    app.switch_to_tab(1)
     app.render($&raster, $&fonts)
     tb_y := app.tab_hit_y + 14
-
-    // 1) Reorder tab 0 past tab 2 in Full tab strip
     _ := app.handle_pointer_down(app.tab_hit_xs[0] + 20, tb_y, 0, $&fonts)
     _ := app.handle_pointer_move(app.tab_hit_xs[2] + app.tab_hit_ws[2] - 4, tb_y, &fonts)
     s.check(app.tab_drag.dragging && app.tab_drag.drop_kind == fapp.DROP_TAB_REORDER, "dragging tab entered DROP_TAB_REORDER")
@@ -48,7 +68,65 @@ fn main() {
     s.check(app.panes[0].doc.path == t1_path && app.panes[1].doc.path == t2_path && app.panes[2].doc.path == t0_path, "tab reorder moved main.xu to index 2")
     s.check(app.active_pane == 2, "active_pane remapped to follow dragged tab")
 
-    // 2) Drag tab 0 (config.xun) onto canvas Right edge -> vertical split against main.xu (prev_active_pane)
+    // 2) Single-file VS Code split: live-synced independent views + safe duplicate close
+    $sf := fapp.app_new(1280, 800, make_full_cfg(), ".")
+    sf.open_file("main.xu", 1, 1, &fonts)
+    s.check(sf.split_active_group(true) && sf.groups.len == 2 && sf.is_split(), "Cmd+\\ splits single file into 2 independent groups")
+    sf.render($&raster, $&fonts)
+    g1_pi := sf.group_active_pane(0)
+    g2_pi := sf.group_active_pane(1)
+    s.check(g1_pi != g2_pi && sf.panes[g1_pi].doc.path == sf.panes[g2_pi].doc.path, "split groups hold distinct pane views of same file")
+    s.check(sf.panes[g1_pi].viewport.x + sf.panes[g1_pi].viewport.w <= sf.panes[g2_pi].viewport.x, "split viewports are non-overlapping side-by-side")
+    sf.panes[g1_pi].scroll_y = 12
+    g2_len0 := sf.panes[g2_pi].doc.table.total_len
+    s.check(sf.handle_text_input(&"//X", &fonts), "typing in focused split group 2 succeeds")
+    s.check(sf.panes[g2_pi].doc.table.total_len == g2_len0 + 3 && sf.panes[g1_pi].doc.table.total_len == g2_len0 + 3, "edits live-sync between linked split views")
+    s.check(sf.panes[g1_pi].doc.dirty && sf.panes[g1_pi].scroll_y == 12, "live sync preserves dirty flag and other group's independent scroll")
+    sf.close_tab(g2_pi)
+    s.check(sf.confirm_mode == 0 && !sf.is_split() && sf.groups.len == 1 && sf.panes[0].doc.dirty, "closing duplicate dirty view skips prompt and auto-collapses group")
+
+    // 3) 3-way nested split (Right + Down on Group 2) & hover-routed wheel scrolling
+    s.check(sf.split_active_group(true) && sf.split_active_group(false) && sf.groups.len == 3, "nested split creates 3 groups")
+    sf.render($&raster, $&fonts)
+    s.check(sf.split_divs.len == 2, "nested split produces 2 dividers")
+    s.check(sf.group_rects[0].x + sf.group_rects[0].w < sf.group_rects[1].x && sf.group_rects[1].y + sf.group_rects[1].h < sf.group_rects[2].y, "3-way nested layout positions left, top-right, and bottom-right groups")
+    act_before := sf.active_group_id
+    p0_idx := sf.group_active_pane(sf.group_rects[0].group_idx)
+    p0_sy_before := sf.panes[p0_idx].scroll_y
+    _ := sf.handle_wheel(sf.group_rects[0].body_x + 80, sf.group_rects[0].body_y + 80, -3)
+    s.check(sf.active_group_id == act_before && sf.panes[p0_idx].scroll_y != p0_sy_before, "wheel scroll routes to hovered unfocused group without stealing focus")
+
+    // 4) Divider drag updates SplitNode ratio; double-click resets to 500
+    div0 := sf.split_divs[0]
+    sf.tick_count = 100
+    _ := sf.handle_pointer_down(div0.x + 4, div0.y + 80, 0, $&fonts)
+    _ := sf.handle_pointer_move(div0.x + 124, div0.y + 80, &fonts)
+    sf.handle_pointer_up_at(div0.x + 124, div0.y + 80, $&fonts)
+    s.check(sf.split_nodes[div0.node_idx].ratio_permille > 540, "dragging vertical divider updates SplitNode ratio")
+    sf.render($&raster, $&fonts)
+    div0_moved := sf.split_divs[0]
+    sf.tick_count = 200
+    _ := sf.handle_pointer_down(div0_moved.x + 4, div0_moved.y + 80, 0, $&fonts)
+    sf.handle_pointer_up()
+    sf.tick_count = 210
+    _ := sf.handle_pointer_down(div0_moved.x + 4, div0_moved.y + 80, 0, $&fonts)
+    sf.handle_pointer_up()
+    s.check(sf.split_nodes[div0_moved.node_idx].ratio_permille == 500, "double-clicking divider resets ratio to 500")
+    sf.split_nodes[sf.split_divs[1].node_idx].ratio_permille = 680
+    sf.equalize_splits()
+    s.check(sf.split_nodes[sf.split_divs[1].node_idx].ratio_permille == 500, "equalize_splits resets all dividers to 500")
+
+    // 5) Per-group tab bar buttons (Split Right / Split Down / Close Group) & join_all_groups dedup
+    sf.render($&raster, $&fonts)
+    _ := sf.handle_pointer_down(sf.group_rects[2].x + sf.group_rects[2].w - 12, sf.group_rects[2].tab_y + 12, 0, $&fonts)
+    s.check(sf.groups.len == 2, "group close button closes group 3")
+    sf.render($&raster, $&fonts)
+    _ := sf.handle_pointer_down(sf.group_rects[1].x + sf.group_rects[1].w - 34, sf.group_rects[1].tab_y + 12, 0, $&fonts)
+    s.check(sf.groups.len == 3, "group split-down icon adds nested horizontal group")
+    sf.join_all_groups()
+    s.check(sf.groups.len == 1 && !sf.is_split() && sf.panes.len == 1, "join_all_groups merges and deduplicates linked views")
+
+    // 6) Drag tab from Group 1 to Group 2 tab bar (DROP_MOVE_TO_GROUP) & bottom edge (DROP_SPLIT_BOTTOM)
     app.render($&raster, $&fonts)
     _ := app.handle_pointer_down(app.tab_hit_xs[0] + 20, tb_y, 0, $&fonts)
     _ := app.handle_pointer_move(1220, 420, &fonts)
@@ -58,51 +136,49 @@ fn main() {
     app.handle_pointer_up_at(1220, 420, $&fonts)
     app.render($&raster, $&fonts)
     h_vsplit := raster.pixel_sample_hash()
-    s.check(app.split_open && app.split_vertical && app.split_pane == 0 && app.active_pane == 2 && app.split_hdrs.len == 2, "vertical split docked dragged tab on right side with 2 headers")
-    s.check(h_prev != h_vsplit, "drag overlay distinct from committed vertical split")
+    s.check(app.is_split() && app.groups.len == 2 && app.split_hdrs.len == 2 && app.groups[0].tabs.len == 2 && app.groups[1].tabs.len == 1, "right-edge drop split dragged tab into Group 2")
+    s.check(h_prev != h_vsplit, "drag overlay distinct from committed split")
 
-    // 3) Swap panes & flip orientation via split header icons
-    sh0 := app.split_hdrs[0]
-    _ := app.handle_pointer_down(sh0.x + sh0.w - 34, sh0.y + 10, 0, $&fonts)
-    s.check(app.active_pane == 0 && app.split_pane == 2, "split header swap icon swapped panes")
-    _ := app.handle_pointer_down(sh0.x + sh0.w - 56, sh0.y + 10, 0, $&fonts)
+    // Drag remaining tab from Group 1 onto Group 2's tab bar -> moves across groups
+    g1_tx := app.group_rects[0].tab_xs[0] + 18
+    g1_ty := app.group_rects[0].tab_y + 14
+    g2_dx := app.group_rects[1].x + app.group_rects[1].w - 90
+    g2_dy := app.group_rects[1].tab_y + 14
+    _ := app.handle_pointer_down(g1_tx, g1_ty, 0, $&fonts)
+    _ := app.handle_pointer_move(g2_dx, g2_dy, &fonts)
+    s.check(app.tab_drag.drop_kind == fapp.DROP_MOVE_TO_GROUP, "dragging tab to another group's tab bar previews DROP_MOVE_TO_GROUP")
+    app.handle_pointer_up_at(g2_dx, g2_dy, $&fonts)
     app.render($&raster, $&fonts)
-    h_hsplit := raster.pixel_sample_hash()
-    s.check(!app.split_vertical && app.split_hdrs[0].y < app.split_hdrs[1].y && h_hsplit != h_vsplit, "split header flip icon switched to horizontal top/bottom split")
+    s.check(app.groups.len == 2 && app.groups[0].tabs.len == 1 && app.groups[1].tabs.len == 2, "cross-group tab drop moved tab into Group 2")
 
-    // 4) Drag horizontal split divider
-    div_y := app.split_hdrs[0].body_y + app.split_hdrs[0].body_h
-    _ := app.handle_pointer_down(app.editor_origin_x() + 120, div_y, 0, $&fonts)
-    _ := app.handle_pointer_move(app.editor_origin_x() + 120, app.chrome_top_height() + 450, &fonts)
-    app.handle_pointer_up_at(app.editor_origin_x() + 120, app.chrome_top_height() + 450, $&fonts)
-    s.check(app.split_ratio_permille > 550, "horizontal split divider drag updated split_ratio_permille")
+    // Drag one tab in Group 2 onto Group 2's bottom edge -> nested split bottom
+    g2_tx2 := app.group_rects[1].tab_xs[1] + 18
+    g2_ty2 := app.group_rects[1].tab_y + 14
+    g2_bx2 := app.group_rects[1].body_x + 180
+    g2_by2 := app.group_rects[1].body_y + app.group_rects[1].body_h - 30
+    _ := app.handle_pointer_down(g2_tx2, g2_ty2, 0, $&fonts)
+    _ := app.handle_pointer_move(g2_bx2, g2_by2, &fonts)
+    s.check(app.tab_drag.drop_kind == fapp.DROP_SPLIT_BOTTOM, "dragging tab to group bottom edge previews DROP_SPLIT_BOTTOM")
+    app.handle_pointer_up_at(g2_bx2, g2_by2, $&fonts)
+    s.check(app.groups.len == 3, "bottom-edge drop split Group 2 into 3 groups")
+    app.join_all_groups()
+    s.check(app.groups.len == 1 && app.panes.len == 3, "join_all_groups keeps all 3 distinct files")
 
-    // 5) Drag tab 1 (xu.xun) onto canvas Bottom edge
-    app.render($&raster, $&fonts)
-    _ := app.handle_pointer_down(app.tab_hit_xs[1] + 20, tb_y, 0, $&fonts)
-    _ := app.handle_pointer_move(app.editor_origin_x() + 300, app.height - 80, &fonts)
-    s.check(app.tab_drag.drop_kind == fapp.DROP_SPLIT_BOTTOM, "dragging tab to bottom edge previews DROP_SPLIT_BOTTOM")
-    app.handle_pointer_up_at(app.editor_origin_x() + 300, app.height - 80, $&fonts)
-    s.check(!app.split_vertical && app.split_pane == 1, "bottom drop docked xu.xun in lower split pane")
-    app.render($&raster, $&fonts)
-
-    // 6) Session round-trip for split_vertical
+    // 7) Session round-trip preserves split state and deduplicates linked views
+    app.switch_to_tab(0)
+    _ := app.split_active_group(false)
+    app.split_nodes[app.split_root_idx].ratio_permille = 620
+    app.sync_compat_split_fields()
     sess := app.snapshot_session()
-    s.check(!sess.split_vertical, "snapshot_session preserved split_vertical=false")
+    s.check(sess.split_open && !sess.split_vertical && sess.tabs.len == 3, "snapshot_session deduplicates linked views and keeps split_vertical=false")
     raw_sess := fcore.serialize_session_xun(&sess)
     parsed := fcore.parse_session_xun(&raw_sess)
-    s.check(!parsed.split_vertical, "parse_session_xun round-tripped split_vertical=false")
+    s.check(!parsed.split_vertical && parsed.split_open && parsed.split_ratio_permille == 620, "parse_session_xun round-tripped split state")
     legacy := fcore.parse_session_xun(&"split_open = true\nsplit_ratio = 500\n")
     s.check(legacy.split_vertical, "legacy session missing split_vertical defaults to true")
-
-    // 7) Drag split header up to tab bar -> collapses split & focuses tab
-    sh1 := app.split_hdrs[1]
-    keep_pane := sh1.pane_idx
-    _ := app.handle_pointer_down(sh1.x + 30, sh1.y + 10, 0, $&fonts)
-    _ := app.handle_pointer_move(app.tab_hit_xs[0] + 10, tb_y, &fonts)
-    s.check(app.tab_drag.drop_kind == fapp.DROP_DETACH_TAB, "dragging split header to tab bar previews DROP_DETACH_TAB")
-    app.handle_pointer_up_at(app.tab_hit_xs[0] + 10, tb_y, $&fonts)
-    s.check(!app.split_open && app.active_pane == 0 && keep_pane == 1, "detaching split header collapsed split and placed pane at target tab slot")
+    $rest := fapp.app_new(1280, 800, make_full_cfg(), ".")
+    _ := rest.restore_session(&parsed, false, true, &fonts)
+    s.check(rest.groups.len == 2 && !rest.split_vertical, "restore_session rebuilt 2 horizontal groups")
 
     // 8) Render short window (960x600) with prefs & updates open to ensure clean layout
     app.width = 960
@@ -115,6 +191,126 @@ fn main() {
     app.render($&raster, $&fonts)
     h_p2 := raster.pixel_sample_hash()
     s.check(h_p1 != 0 && h_p2 != 0 && h_p1 != h_p2, "short-window settings & updates tabs render distinctly")
+
+    // 9) Zero-tab empty workspace, single-window defaults, partitioned toolbar zones, skin pill removed & quadrant window controls
+    def_cfg := fcore.config_default()
+    s.check(!def_cfg.show_sidebar && def_cfg.tab_bar_mode == fcore.TABBAR_AUTO, "default config hides sidebar and auto-hides single tab bar")
+    $def_app := fapp.app_new(1280, 800, def_cfg, ".")
+    s.check(def_app.panes.len == 0 && def_app.groups.len == 0 && def_app.active_pane_index() == -1 && !def_app.sidebar_open && !def_app.split_open && !def_app.out_open && !def_app.prefs_open && !def_app.is_tabbar_visible(), "fresh launch allows 0 open tabs with clean empty workspace")
+    def_app.render($&raster, $&fonts)
+    h_empty := raster.pixel_sample_hash()
+    $eb0x := 0
+    $eb0y := 0
+    $eb0w := 0
+    $eb0h := 0
+    _ := fapp.empty_workspace_btn_rect(&def_app, 0, $&eb0x, $&eb0y, $&eb0w, $&eb0h)
+    s.check(h_empty != 0 && def_app.hover_cursor_shape(120, 400) == fcore.CUR_ARROW && def_app.hover_cursor_shape(eb0x + 12, eb0y + 12) == fcore.CUR_POINTER, "empty workspace renders, shows arrow on canvas and pointer on action button")
+    _ := def_app.handle_key_down(102, fcore.MOD_CMD, &fonts)
+    _ := def_app.handle_key_down(103, fcore.MOD_CMD, &fonts)
+    _ := def_app.handle_key_down(92, fcore.MOD_CMD, &fonts)
+    s.check(!def_app.find_open && !def_app.goto_open && !def_app.split_open, "Cmd+F/G/\\ are safely no-ops with 0 open tabs")
+    s.check(def_app.handle_pointer_down(eb0x + 12, eb0y + 12, 0, $&fonts) && def_app.panes.len == 1 && !def_app.is_tabbar_visible(), "clicking New File in empty state opens 1 tab with hidden single-tab bar")
+    def_app.render($&raster, $&fonts)
+    s.check(raster.pixel_sample_hash() != h_empty, "opening tab transitions visually out of empty state")
+    def_app.close_tab(0)
+    s.check(def_app.panes.len == 0 && def_app.groups.len == 0 && def_app.active_pane_index() == -1 && !def_app.is_tabbar_visible(), "closing last tab returns cleanly to 0 open tabs without spawning untitled")
+    def_app.open_file("main.xu", 1, 1, &fonts)
+    s.check(def_app.panes.len == 1, "opening file from 0 tabs creates 1 tab")
+    def_app.open_file("config.xun", 1, 1, &fonts)
+    s.check(def_app.is_tabbar_visible(), "TABBAR_AUTO shows tab bar once 2+ tabs open")
+
+    $z0x := 0
+    $z0w := 0
+    $z1x := 0
+    $z1w := 0
+    $z2x := 0
+    $z2w := 0
+    fapp.toolbar_zone_bounds(1280, 0, $&z0x, $&z0w)
+    fapp.toolbar_zone_bounds(1280, 1, $&z1x, $&z1w)
+    fapp.toolbar_zone_bounds(1280, 2, $&z2x, $&z2w)
+    s.check(z0x + z0w < z1x && z1x + z1w < z2x && z2x + z2w <= 1280, "toolbar zones are strictly ordered and non-overlapping")
+    $zb_ok := true
+    for bi in 0:fapp.TOOLBAR_BTN_COUNT {
+        bx := fapp.toolbar_btn_x(1280, bi)
+        if bi <= 1 {
+            if bx < z0x || bx + fapp.TOOLBAR_BTN_W > z0x + z0w { zb_ok = false }
+        } else if bi <= 4 {
+            if bx < z1x || bx + fapp.TOOLBAR_BTN_W > z1x + z1w { zb_ok = false }
+        } else {
+            if bx < z2x || bx + fapp.TOOLBAR_BTN_W > z2x + z2w { zb_ok = false }
+        }
+    }
+    s.check(zb_ok, "every toolbar button sits strictly inside its partitioned zone")
+
+    former_pill_x := 1280 - fapp.TOOLBAR_RIGHT_W - 40
+    s.check(def_app.is_titlebar_drag_region(former_pill_x, 22, $&fonts) && def_app.hover_cursor_shape(former_pill_x, 22) == fcore.CUR_ARROW, "skin switcher pill removed: former slot is titlebar drag region with arrow cursor")
+
+    s.check(def_app.hover_cursor_shape(18, 15) == fcore.CUR_POINTER && def_app.hover_cursor_shape(31, 15) == fcore.CUR_POINTER && def_app.hover_cursor_shape(18, 28) == fcore.CUR_POINTER && def_app.hover_cursor_shape(31, 28) == fcore.CUR_POINTER, "top-left 2x2 quadrant rounded-square window controls show pointer cursor")
+    def_app.hover_x = -1
+    def_app.hover_y = -1
+    def_app.render($&raster, $&fonts)
+    h_wc_idle := hash_rect($&raster, 0, 0, 48, 44)
+    def_app.hover_x = 18
+    def_app.hover_y = 15
+    def_app.render($&raster, $&fonts)
+    h_wc_hov := hash_rect($&raster, 0, 0, 48, 44)
+    s.check(h_wc_idle != 0 && h_wc_hov != 0 && h_wc_idle != h_wc_hov, "idle shows app LOGO and hovering top-left corner reveals 2x2 controls")
+
+    // 10) Compact 2-row 4-button window control system-level optional omission & pin toggle
+    $wc_app := fapp.app_new(1280, 800, fcore.config_default(), ".")
+    wc_app.win_ctrl_policy = plat.win_ctrl_policy_default()
+    s.check(plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50 && !wc_app.window_pinned, "default 2x2 4-button policy sets left inset to 50 and starts unpinned")
+    s.check(
+        plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 14, 14) == plat.WIN_BTN_CLOSE &&
+        plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 30, 14) == plat.WIN_BTN_MAX &&
+        plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 14, 30) == plat.WIN_BTN_MIN &&
+        plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 30, 30) == plat.WIN_BTN_PIN,
+        "2x2 corners map TL=close, TR=max, BL=min, BR=pin"
+    )
+    wc_app.hover_x = -1
+    wc_app.hover_y = -1
+    wc_app.render($&raster, $&fonts)
+    h_logo_unpin := hash_rect($&raster, 0, 0, 44, 44)
+    wc_app.hover_x = 30
+    wc_app.hover_y = 30
+    wc_app.render($&raster, $&fonts)
+    h_hov_unpin := hash_rect($&raster, 0, 0, 44, 44)
+    s.check(wc_app.handle_pointer_down(30, 30, 0, $&fonts) && wc_app.window_pinned && wc_app.request_toggle_pin, "clicking bottom-right Pin button toggles window_pinned and queues native always-on-top")
+    wc_app.render($&raster, $&fonts)
+    h_hov_pin := hash_rect($&raster, 0, 0, 44, 44)
+    wc_app.hover_x = -1
+    wc_app.hover_y = -1
+    wc_app.render($&raster, $&fonts)
+    h_logo_pin := hash_rect($&raster, 0, 0, 44, 44)
+    s.check(h_hov_pin != h_hov_unpin && h_logo_pin != h_logo_unpin, "pinned state updates both hovered pushpin button and idle LOGO badge")
+
+    wc_app.win_ctrl_policy = plat.WindowControlPolicy{show_min: false, show_max: false, show_pin: false}
+    wc_app.window_pinned = false
+    wc_app.request_minimize = false
+    wc_app.request_toggle_max = false
+    wc_app.request_toggle_pin = false
+    s.check(plat.win_ctrl_slots(&wc_app.win_ctrl_policy).len == 1 && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50, "close-only policy constructs only 1 slot and keeps left inset 50")
+    _ := wc_app.handle_pointer_down(44, 22, 0, $&fonts)
+    s.check(wc_app.hover_cursor_shape(44, 22) == fcore.CUR_ARROW && wc_app.hover_cursor_shape(22, 22) == fcore.CUR_POINTER && plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 22, 22) == plat.WIN_BTN_CLOSE, "close-only policy fills centered 32x32 square and leaves outside as arrow")
+
+    wc_app.win_ctrl_policy = plat.WindowControlPolicy{show_min: false, show_max: true, show_pin: true}
+    pslots := plat.win_ctrl_slots(&wc_app.win_ctrl_policy)
+    s.check(pslots.len == 3 && pslots[0] == plat.WIN_BTN_CLOSE && pslots[1] == plat.WIN_BTN_MAX && pslots[2] == plat.WIN_BTN_PIN && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50, "omitting min packs close, max, pin in 2 rows with left inset 50")
+    s.check(wc_app.handle_pointer_down(30, 14, 0, $&fonts) && wc_app.request_toggle_max, "row 0 col 1 triggers max when min is omitted")
+    s.check(wc_app.handle_pointer_down(14, 30, 0, $&fonts) && wc_app.window_pinned && wc_app.request_toggle_pin, "row 1 col 0 toggles pin when min is omitted")
+    s.check(wc_app.hover_cursor_shape(30, 30) == fcore.CUR_ARROW, "empty bottom-right slot is not constructed when only 3 buttons enabled")
+
+    // 11) Modals use top-left centered 32x32 Close box (never top-right)
+    wc_app.palette_open = true
+    $mpx := 0
+    $mpy := 0
+    $mpw := 0
+    $mph := 0
+    fapp.modal_bounds(wc_app.width, wc_app.height, $&mpx, $&mpy, $&mpw, $&mph)
+    _ := fapp.handle_palette_click($&wc_app, mpx + mpw - 22, mpy + 18, &fonts)
+    s.check(wc_app.palette_open, "old top-right coordinate does not close palette modal")
+    _ := fapp.handle_palette_click($&wc_app, mpx + 18, mpy + 18, &fonts)
+    s.check(!wc_app.palette_open, "top-left centered 32x32 Close box closes palette modal")
 
     println("PASS: tab_drag_test.xu completed (" + str(s.passed) + " passed, " + str(s.failed) + " failed)")
     if s.failed > 0 { <<< 1 }

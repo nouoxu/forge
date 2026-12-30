@@ -27,6 +27,7 @@ pub struct ForgeApp {
     pub skins []fcore.EditorTheme
     pub skin_paths []string
     pub bg_img plat.BgImage
+    pub logo_img plat.BgImage
     pub locale int
     pub root_dir string
     pub panes []fedit.EditorPane
@@ -37,6 +38,17 @@ pub struct ForgeApp {
     pub split_ratio_permille int
     pub focused_side int
     pub split_hdrs []SplitHeaderHit
+    pub groups []EditorGroup
+    pub split_nodes []SplitNode
+    pub split_root_idx int
+    pub active_group_id int
+    pub next_group_id int
+    pub group_rects []GroupLayoutHit
+    pub split_divs []SplitDividerHit
+    pub drag_div_node int
+    pub last_div_click_tick int
+    pub last_div_click_node int
+    pub last_synced_active_pane int
     pub tab_drag TabDragState
     pub tab_hit_xs []int
     pub tab_hit_ws []int
@@ -111,6 +123,10 @@ pub struct ForgeApp {
     pub request_exit bool
     pub request_minimize bool
     pub request_toggle_max bool
+    pub request_toggle_pin bool
+    pub win_ctrl_policy plat.WindowControlPolicy
+    pub window_maximized bool
+    pub window_pinned bool
     pub window_focused bool
     pub last_title_click_tick int
     pub note_seq int
@@ -148,6 +164,7 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         skins: []fcore.EditorTheme{},
         skin_paths: []string{},
         bg_img: plat.bg_image_empty(),
+        logo_img: plat.platform_load_logo_image(),
         locale: loc,
         root_dir: root_dir + "",
         panes: []fedit.EditorPane{},
@@ -158,6 +175,17 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         split_ratio_permille: 500,
         focused_side: 0,
         split_hdrs: []SplitHeaderHit{},
+        groups: []EditorGroup{},
+        split_nodes: []SplitNode{},
+        split_root_idx: -1,
+        active_group_id: 0,
+        next_group_id: 1,
+        group_rects: []GroupLayoutHit{},
+        split_divs: []SplitDividerHit{},
+        drag_div_node: -1,
+        last_div_click_tick: -100,
+        last_div_click_node: -1,
+        last_synced_active_pane: 0,
         tab_drag: forge_tab_drag_empty(),
         tab_hit_xs: []int{},
         tab_hit_ws: []int{},
@@ -232,6 +260,10 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         request_exit: false,
         request_minimize: false,
         request_toggle_max: false,
+        request_toggle_pin: false,
+        win_ctrl_policy: plat.platform_win_ctrl_policy(),
+        window_maximized: false,
+        window_pinned: false,
         window_focused: true,
         last_title_click_tick: -100,
         note_seq: 0,
@@ -246,14 +278,17 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
 
 pub fn (a &ForgeApp) active_pane_index() int {
     if a.panes.len == 0 { << -1 }
-    if a.split_open && a.focused_side == 1 && a.split_pane >= 0 && a.split_pane < a.panes.len {
-        << a.split_pane
+    if a.groups.len > 0 {
+        pi := a.group_active_pane(a.active_group_index())
+        if pi >= 0 { << pi }
     }
     << fcore.clamp_i(a.active_pane, 0, a.panes.len - 1)
 }
 
 pub fn (a &ForgeApp) is_tabbar_visible() bool {
+    if a.panes.len == 0 { << false }
     if a.cfg.chrome_style == fcore.CHROME_ZEN { << false }
+    if a.groups.len >= 2 { << false }
     if a.cfg.tab_bar_mode == fcore.TABBAR_HIDDEN { << false }
     if a.cfg.tab_bar_mode == fcore.TABBAR_AUTO { << a.panes.len >= 2 }
     << true
@@ -409,41 +444,70 @@ pub fn (a $&ForgeApp) toggle_sidebar_dir(idx int) {
 
 pub fn (a $&ForgeApp) open_file(path string, line_1b int, col_1b int, fonts &frend.FontContext) {
     if path.len == 0 { << }
+    a.ensure_groups_valid()
     norm := fcore.normalize_rel_path(&path)
-    for i in 0:a.panes.len {
-        pn := fcore.normalize_rel_path(&a.panes[i].doc.path)
-        if pn == norm {
-            if a.split_open && a.focused_side == 1 { a.split_pane = i }
-            else { a.active_pane = i }
-            if line_1b > 0 { a.panes[i].jump_to_line_col(line_1b, fcore.max_i(1, col_1b), &a.cfg, fonts) }
-            if a.find_open && a.find_query.len > 0 {
-                a.panes[i].refresh_search(&a.find_query, &a.search_opts)
+    ag := a.active_group_index()
+    if ag >= 0 {
+        for k in 0:a.groups[ag].tabs.len {
+            pi := a.groups[ag].tabs[k]
+            if pi >= 0 && pi < a.panes.len && fcore.normalize_rel_path(&a.panes[pi].doc.path) == norm {
+                a.groups[ag].active_pos = k
+                a.sync_compat_split_fields()
+                if line_1b > 0 { a.panes[pi].jump_to_line_col(line_1b, fcore.max_i(1, col_1b), &a.cfg, fonts) }
+                if a.find_open && a.find_query.len > 0 {
+                    a.panes[pi].refresh_search(&a.find_query, &a.search_opts)
+                }
+                a.needs_full_redraw = true
+                <<
             }
-            a.needs_full_redraw = true
-            <<
         }
     }
-    $pane := fedit.editor_pane_open_file(norm)
+    $existing_pi := -1
+    for i in 0:a.panes.len {
+        if fcore.normalize_rel_path(&a.panes[i].doc.path) == norm {
+            existing_pi = i
+            <-
+        }
+    }
+    $pane := fedit.editor_pane_new(ftext.doc_from_string(norm + "", &"", fsyn.LANG_PLAIN))
+    if existing_pi >= 0 {
+        pane = fedit.editor_pane_clone(&a.panes[existing_pi])
+    } else {
+        pane = fedit.editor_pane_open_file(norm)
+    }
     if line_1b > 0 { pane.jump_to_line_col(line_1b, fcore.max_i(1, col_1b), &a.cfg, fonts) }
     if a.find_open && a.find_query.len > 0 {
         pane.refresh_search(&a.find_query, &a.search_opts)
     }
-    if a.panes.len == 1 && a.panes[0].doc.is_untitled && !a.panes[0].doc.dirty && a.panes[0].doc.table.total_len == 0 {
-        a.panes = [pane]
-        a.active_pane = 0
-        a.split_pane = 0
-        a.focused_side = 0
-        a.needs_full_redraw = true
-        <<
+    if ag >= 0 && a.groups[ag].tabs.len == 1 {
+        ph_pi := a.groups[ag].tabs[0]
+        if ph_pi >= 0 && ph_pi < a.panes.len && a.panes[ph_pi].doc.is_untitled && !a.panes[ph_pi].doc.dirty && a.panes[ph_pi].doc.table.total_len == 0 && a.linked_pane_count(ph_pi) == 1 {
+            a.panes[ph_pi] = pane
+            a.sync_compat_split_fields()
+            a.needs_full_redraw = true
+            <<
+        }
     }
     a.panes.push(pane)
     idx := a.panes.len - 1
-    if a.split_open && a.focused_side == 1 { a.split_pane = idx }
-    else { a.active_pane = idx }
+    if a.groups.len == 0 {
+        gid := fcore.max_i(1, a.next_group_id)
+        a.next_group_id = gid + 1
+        a.groups = [EditorGroup{id: gid, tabs: [idx], active_pos: 0}]
+        a.split_nodes = [SplitNode{is_leaf: true, group_id: gid, vertical: true, ratio_permille: 500, left_idx: -1, right_idx: -1}]
+        a.split_root_idx = 0
+        a.active_group_id = gid
+    } else {
+        agi := a.active_group_index()
+        a.groups[agi].tabs.push(idx)
+        a.groups[agi].active_pos = a.groups[agi].tabs.len - 1
+    }
+    a.sync_compat_split_fields()
     a.needs_full_redraw = true
 }
 
 pub fn (a $&ForgeApp) new_xu_file() {
+    a.ensure_groups_valid()
     a.note_seq += 1
     dir := fcore.sel_s(plat.platform_is_xuos(), "/tmp", a.root_dir + "")
     name := "untitled_" + str(a.note_seq) + ".txt"
@@ -455,15 +519,26 @@ pub fn (a $&ForgeApp) new_xu_file() {
     pane := fedit.editor_pane_new(doc)
     a.panes.push(pane)
     idx := a.panes.len - 1
-    if a.split_open && a.focused_side == 1 { a.split_pane = idx }
-    else { a.active_pane = idx }
+    if a.groups.len == 0 {
+        gid := fcore.max_i(1, a.next_group_id)
+        a.next_group_id = gid + 1
+        a.groups = [EditorGroup{id: gid, tabs: [idx], active_pos: 0}]
+        a.split_nodes = [SplitNode{is_leaf: true, group_id: gid, vertical: true, ratio_permille: 500, left_idx: -1, right_idx: -1}]
+        a.split_root_idx = 0
+        a.active_group_id = gid
+    } else {
+        agi := a.active_group_index()
+        a.groups[agi].tabs.push(idx)
+        a.groups[agi].active_pos = a.groups[agi].tabs.len - 1
+    }
+    a.sync_compat_split_fields()
     a.show_toast(fi18n.tr(a.locale, "forge.btn_new"), fcore.path_basename(&norm))
     a.needs_full_redraw = true
 }
 
 pub fn (a $&ForgeApp) close_tab(idx int) {
     if a.panes.len == 0 || idx < 0 || idx >= a.panes.len { << }
-    if a.panes[idx].doc.dirty {
+    if a.panes[idx].doc.dirty && a.linked_pane_count(idx) <= 1 {
         a.prompt_close_tab(idx)
         <<
     }
@@ -500,6 +575,7 @@ pub fn (a $&ForgeApp) save_active() {
     }
     a.panes[pi].doc.mark_saved()
     a.panes[pi].refresh_analysis()
+    a.sync_linked_panes_from(pi)
     a.update_sidebar_file_size(&path, data.len)
     if fcore.is_skin_file(&path) {
         a.hot_reload_skin_file(&path, &data)
@@ -526,6 +602,7 @@ pub fn (a $&ForgeApp) format_active() {
     changed := a.panes[pi].doc.replace_whole_text(&formatted)
     a.panes[pi].refresh_analysis()
     if changed {
+        a.sync_linked_panes_from(pi)
         a.show_toast(fi18n.tr(a.locale, "forge.btn_fmt"), fi18n.tr(a.locale, "forge.status_fmt"))
     }
     a.needs_full_redraw = true
@@ -557,17 +634,8 @@ pub fn (a $&ForgeApp) run_tool(mode string) {
     a.needs_full_redraw = true
 }
 
-pub fn (a $&ForgeApp) toggle_split() {
-    a.split_open = !a.split_open
-    if a.split_open {
-        a.split_pane = fcore.sel_i(a.panes.len > 1, fcore.sel_i(a.active_pane == 0, 1, 0), a.active_pane)
-    } else {
-        a.focused_side = 0
-    }
-    a.needs_full_redraw = true
-}
-
 pub fn (a $&ForgeApp) open_find_bar(with_replace bool) {
+    if a.panes.len == 0 { << }
     a.find_open = true
     a.replace_open = with_replace
     a.find_focus = 0
@@ -600,6 +668,7 @@ pub fn (a $&ForgeApp) toggle_active_eol() {
     if pi < 0 { << }
     a.panes[pi].doc.crlf = !a.panes[pi].doc.crlf
     a.panes[pi].doc.mark_meta_dirty()
+    a.sync_linked_panes_from(pi)
     mode := fcore.sel_s(a.panes[pi].doc.crlf, "CRLF", "LF")
     a.show_toast(fi18n.tr(a.locale, "forge.eol_lbl"), mode)
     a.needs_full_redraw = true
@@ -676,40 +745,14 @@ pub fn (a $&ForgeApp) layout(w int, h int) {
         py = 14
     }
 
-    a.split_hdrs = []SplitHeaderHit{}
-    if a.panes.len == 0 { << }
-    act_i := fcore.clamp_i(a.active_pane, 0, a.panes.len - 1)
-    if a.split_open {
-        spl_i := fcore.clamp_i(a.split_pane, 0, a.panes.len - 1)
-        if a.split_vertical {
-            w1 := fcore.max_i(160, ((ed_w - 1) * a.split_ratio_permille) / 1000)
-            w2 := fcore.max_i(160, ed_w - 1 - w1)
-            bh := fcore.max_i(60, ed_h - SPLIT_HDR_H)
-            a.split_hdrs = [
-                SplitHeaderHit{side: 0, pane_idx: act_i, x: ed_x, y: top_h, w: w1, h: SPLIT_HDR_H, body_x: ed_x, body_y: top_h + SPLIT_HDR_H, body_w: w1, body_h: bh},
-                SplitHeaderHit{side: 1, pane_idx: spl_i, x: ed_x + w1 + 1, y: top_h, w: w2, h: SPLIT_HDR_H, body_x: ed_x + w1 + 1, body_y: top_h + SPLIT_HDR_H, body_w: w2, body_h: bh}
-            ]
-            a.panes[act_i].viewport = frend.EditorViewport{x: ed_x, y: top_h + SPLIT_HDR_H, w: w1, h: bh, pad_x: px, pad_y: py, focused: a.focused_side == 0}
-            if spl_i != act_i {
-                a.panes[spl_i].viewport = frend.EditorViewport{x: ed_x + w1 + 1, y: top_h + SPLIT_HDR_H, w: w2, h: bh, pad_x: px, pad_y: py, focused: a.focused_side == 1}
-            }
-        } else {
-            h1 := fcore.max_i(80, ((ed_h - 1) * a.split_ratio_permille) / 1000)
-            h2 := fcore.max_i(80, ed_h - 1 - h1)
-            bh1 := fcore.max_i(56, h1 - SPLIT_HDR_H)
-            bh2 := fcore.max_i(56, h2 - SPLIT_HDR_H)
-            a.split_hdrs = [
-                SplitHeaderHit{side: 0, pane_idx: act_i, x: ed_x, y: top_h, w: ed_w, h: SPLIT_HDR_H, body_x: ed_x, body_y: top_h + SPLIT_HDR_H, body_w: ed_w, body_h: bh1},
-                SplitHeaderHit{side: 1, pane_idx: spl_i, x: ed_x, y: top_h + h1 + 1, w: ed_w, h: SPLIT_HDR_H, body_x: ed_x, body_y: top_h + h1 + 1 + SPLIT_HDR_H, body_w: ed_w, body_h: bh2}
-            ]
-            a.panes[act_i].viewport = frend.EditorViewport{x: ed_x, y: top_h + SPLIT_HDR_H, w: ed_w, h: bh1, pad_x: px, pad_y: py, focused: a.focused_side == 0}
-            if spl_i != act_i {
-                a.panes[spl_i].viewport = frend.EditorViewport{x: ed_x, y: top_h + h1 + 1 + SPLIT_HDR_H, w: ed_w, h: bh2, pad_x: px, pad_y: py, focused: a.focused_side == 1}
-            }
-        }
-    } else {
-        a.panes[act_i].viewport = frend.EditorViewport{x: ed_x, y: top_h, w: ed_w, h: ed_h, pad_x: px, pad_y: py, focused: true}
+    a.ensure_groups_valid()
+    if a.panes.len == 0 {
+        a.split_hdrs = []SplitHeaderHit{}
+        a.group_rects = []GroupLayoutHit{}
+        a.split_divs = []SplitDividerHit{}
+        <<
     }
+    a.layout_split_tree(ed_x, top_h, ed_w, ed_h, px, py)
 }
 
 pub fn (a $&ForgeApp) tick() bool {

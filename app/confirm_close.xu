@@ -9,15 +9,29 @@ fedit #forge/editor
 pub fn (a &ForgeApp) dirty_pane_count() int {
     $cnt := 0
     for i in 0:a.panes.len {
-        if a.panes[i].doc.dirty { cnt += 1 }
+        if !a.panes[i].doc.dirty { -> }
+        $dup := false
+        for j in 0:i {
+            if a.panes[j].doc.dirty && same_doc_identity(&a.panes[i].doc, &a.panes[j].doc) {
+                dup = true
+                <-
+            }
+        }
+        if !dup { cnt += 1 }
     }
     << cnt
 }
 
 pub fn (a $&ForgeApp) switch_to_tab(idx int) {
+    a.ensure_groups_valid()
     if a.panes.len == 0 || idx < 0 || idx >= a.panes.len { << }
-    a.active_pane = idx
-    a.focused_side = 0
+    $gi := -1
+    $pos := -1
+    if a.find_pane_group_pos(idx, $&gi, $&pos) {
+        a.active_group_id = a.groups[gi].id
+        a.groups[gi].active_pos = pos
+    }
+    a.sync_compat_split_fields()
     if a.find_open && a.find_query.len > 0 {
         a.panes[idx].refresh_search(&a.find_query, &a.search_opts)
     }
@@ -25,28 +39,79 @@ pub fn (a $&ForgeApp) switch_to_tab(idx int) {
 }
 
 pub fn (a $&ForgeApp) cycle_tab(delta int) {
-    n := a.panes.len
+    a.ensure_groups_valid()
+    agi := a.active_group_index()
+    if agi < 0 { << }
+    n := a.groups[agi].tabs.len
     if n <= 1 { << }
-    cur := fcore.clamp_i(a.active_pane, 0, n - 1)
+    cur := fcore.clamp_i(a.groups[agi].active_pos, 0, n - 1)
     $next := (cur + delta) % n
     if next < 0 { next += n }
-    a.switch_to_tab(next)
+    a.groups[agi].active_pos = next
+    a.sync_compat_split_fields()
+    pi := a.active_pane_index()
+    if pi >= 0 && a.find_open && a.find_query.len > 0 {
+        a.panes[pi].refresh_search(&a.find_query, &a.search_opts)
+    }
+    a.needs_full_redraw = true
 }
 
 pub fn (a $&ForgeApp) force_close_tab(idx int) {
+    a.ensure_groups_valid()
     if a.panes.len == 0 || idx < 0 || idx >= a.panes.len { << }
     if a.panes.len == 1 {
-        a.new_xu_file()
+        a.panes = []fedit.EditorPane{}
+        a.groups = []EditorGroup{}
+        a.split_nodes = []SplitNode{}
+        a.split_root_idx = -1
+        a.active_group_id = 0
+        a.find_open = false
+        a.goto_open = false
+        a.sync_compat_split_fields()
+        a.needs_full_redraw = true
+        <<
     }
+    $owner_gi := -1
+    $owner_pos := -1
+    _ := a.find_pane_group_pos(idx, $&owner_gi, $&owner_pos)
+    owner_gid := fcore.sel_i(owner_gi >= 0 && owner_gi < a.groups.len, a.groups[owner_gi].id, 0)
+
     $next := []fedit.EditorPane{}
     for i in 0:a.panes.len {
         if i != idx { next.push(fedit.editor_pane_clone(&a.panes[i])) }
     }
     a.panes = next
-    if idx < a.active_pane { a.active_pane -= 1 }
-    if idx < a.split_pane { a.split_pane -= 1 }
-    a.active_pane = fcore.clamp_i(a.active_pane, 0, a.panes.len - 1)
-    a.split_pane = fcore.clamp_i(a.split_pane, 0, a.panes.len - 1)
+
+    for gi in 0:a.groups.len {
+        $ntabs := []int{}
+        $removed_at := -1
+        for k in 0:a.groups[gi].tabs.len {
+            pi := a.groups[gi].tabs[k]
+            if pi == idx {
+                removed_at = k
+            } else if pi > idx {
+                ntabs.push(pi - 1)
+            } else {
+                ntabs.push(pi)
+            }
+        }
+        ntabs_len := ntabs.len
+        a.groups[gi].tabs = ntabs
+        if removed_at >= 0 && ntabs_len > 0 {
+            if removed_at < a.groups[gi].active_pos {
+                a.groups[gi].active_pos -= 1
+            }
+            a.groups[gi].active_pos = fcore.clamp_i(a.groups[gi].active_pos, 0, ntabs_len - 1)
+        }
+    }
+
+    if owner_gid > 0 {
+        ogi := a.find_group_index(owner_gid)
+        if ogi >= 0 && a.groups[ogi].tabs.len == 0 && a.groups.len > 1 {
+            a.collapse_group_by_id(owner_gid)
+        }
+    }
+    a.sync_compat_split_fields()
     if a.find_open && a.find_query.len > 0 {
         pi := a.active_pane_index()
         if pi >= 0 { a.panes[pi].refresh_search(&a.find_query, &a.search_opts) }
@@ -103,6 +168,7 @@ pub fn (a $&ForgeApp) save_pane_by_index(pi int) bool {
     }
     a.panes[pi].doc.mark_saved()
     a.panes[pi].refresh_analysis()
+    a.sync_linked_panes_from(pi)
     a.update_sidebar_file_size(&path, data.len)
     if fcore.is_skin_file(&path) {
         a.hot_reload_skin_file(&path, &data)
@@ -226,15 +292,22 @@ fn confirm_dirty_names_summary(a &ForgeApp, max_bytes int) string {
     $shown := 0
     $extra := 0
     for i in 0:a.panes.len {
-        if a.panes[i].doc.dirty {
-            nm := a.panes[i].doc.title + ""
-            if shown < 3 && out.len + nm.len + 2 <= max_bytes {
-                if out.len > 0 { out = out + ", " }
-                out = out + nm
-                shown += 1
-            } else {
-                extra += 1
+        if !a.panes[i].doc.dirty { -> }
+        $dup := false
+        for j in 0:i {
+            if a.panes[j].doc.dirty && same_doc_identity(&a.panes[i].doc, &a.panes[j].doc) {
+                dup = true
+                <-
             }
+        }
+        if dup { -> }
+        nm := a.panes[i].doc.title + ""
+        if shown < 3 && out.len + nm.len + 2 <= max_bytes {
+            if out.len > 0 { out = out + ", " }
+            out = out + nm
+            shown += 1
+        } else {
+            extra += 1
         }
     }
     if extra > 0 { out = out + " +" + str(extra) }
@@ -260,11 +333,10 @@ pub fn render_confirm_close_modal(raster $&plat.SwRaster, fonts $&frend.FontCont
 
     raster.fill_rounded_top_rect(px + 1, py + 1, pw - 2, 35, fcore.max_i(2, cr - 1), th.surface_bg)
     raster.fill_rect(px + 1, py + 36, pw - 2, 1, bdr)
+    cl_hov := fcore.rect_contains(px + 2, py + 2, 32, 32, app.hover_x, app.hover_y)
+    draw_modal_close_box(raster, th, px + 2, py + 2, 8, cl_hov)
     ttl := fi18n.tr(loc, "forge.unsaved_title")
-    _ := fonts.draw_ui_text_cy(raster, px + 16, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 10, py + 1, px + pw - 42, py + 36)
-    cl_hov := fcore.rect_contains(px + pw - 34, py + 6, 24, 24, app.hover_x, app.hover_y)
-    if cl_hov { raster.fill_rounded_rect(px + pw - 34, py + 6, 24, 24, 4, th.elevated_bg) }
-    raster.draw_vec_close(px + pw - 22, py + 18, 4, fcore.sel_i(cl_hov, th.fg_rgb, th.muted_rgb))
+    _ := fonts.draw_ui_text_cy(raster, px + 44, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 42, py + 1, px + pw - 16, py + 36)
 
     // Crisp vector warning emblem
     icon_cx := px + 34
@@ -316,7 +388,7 @@ pub fn handle_confirm_close_click(a $&ForgeApp, mx int, my int) bool {
     $pw := 0
     $ph := 0
     confirm_close_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
-    if !fcore.rect_contains(px, py, pw, ph, mx, my) || fcore.rect_contains(px + pw - 34, py + 6, 24, 24, mx, my) {
+    if !fcore.rect_contains(px, py, pw, ph, mx, my) || fcore.rect_contains(px + 2, py + 2, 32, 32, mx, my) {
         a.confirm_cancel_action()
         << true
     }
@@ -352,7 +424,7 @@ pub fn confirm_close_cursor_shape(a &ForgeApp, mx int, my int) int {
     $ph := 0
     confirm_close_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
     by := py + 114
-    if fcore.rect_contains(px + pw - 34, py + 6, 24, 24, mx, my) ||
+    if fcore.rect_contains(px + 2, py + 2, 32, 32, mx, my) ||
        fcore.rect_contains(px + 18, by, 92, 28, mx, my) ||
        fcore.rect_contains(px + pw - 202, by, 86, 28, mx, my) ||
        fcore.rect_contains(px + pw - 108, by, 90, 28, mx, my) {

@@ -33,9 +33,9 @@ fn draw_mini_skin_card(
         raster.fill_rounded_rect(x, y, w, h, cr, sk.canvas_bg)
     }
     raster.fill_rounded_top_rect(x + 1, y + 1, w - 2, 11, fcore.max_i(2, cr - 1), sk.elevated_bg)
-    raster.fill_circle(x + 7, y + 6, 1, 0xFF5F56)
-    raster.fill_circle(x + 12, y + 6, 1, 0xFFBD2E)
-    raster.fill_circle(x + 17, y + 6, 1, 0x27C93F)
+    raster.fill_rounded_rect(x + 6, y + 4, 4, 4, 1, 0xFF5F57)
+    raster.fill_rounded_rect(x + 12, y + 4, 4, 4, 1, 0xFEBC2E)
+    raster.fill_rounded_rect(x + 18, y + 4, 4, 4, 1, 0x28C840)
     raster.fill_rect(x + 1, y + 12, 34, h - 31, sk.surface_bg)
     raster.fill_rect(x + 35, y + 12, 1, h - 31, sk.border_rgb)
     raster.fill_rect(x + 6, y + 17, 20, 2, sk.muted_rgb)

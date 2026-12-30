@@ -131,6 +131,8 @@ fn main() {
     s.check(h_st0 != h_st1 && h_st1 != h_st2, "all 3 skin studio sub-tabs render distinctly")
 
     app.prefs_open = false
+    app.sidebar_open = true
+    app.cfg.show_sidebar = true
     app.cfg.sidebar_right = true
     app.cfg.chrome_style = fcore.CHROME_COMPACT
     app.layout(1280, 800)
@@ -296,20 +298,14 @@ fn main() {
     app.request_exit = false
     app.request_minimize = false
     app.request_toggle_max = false
-    if plat.platform_has_left_controls() {
-        s.check(!app.is_titlebar_drag_region(20, 20, $&fonts), "traffic light excluded from drag")
-        _ := app.handle_pointer_down(20, 20, 0, $&fonts)
-        s.check(app.confirm_mode == 2 && !app.request_exit, "red traffic light prompts when dirty tabs exist")
-        app.confirm_cancel_action()
-        _ := app.handle_pointer_down(40, 20, 0, $&fonts)
-        _ := app.handle_pointer_down(60, 20, 0, $&fonts)
-        s.check(app.request_minimize && app.request_toggle_max, "traffic lights set minimize/toggle_max")
-    } else {
-        s.check(app.is_titlebar_drag_region(20, 20, $&fonts), "non-macOS titlebar has no left traffic lights")
-        app.request_close_app()
-        s.check(app.confirm_mode == 2 && !app.request_exit, "close request prompts when dirty tabs exist")
-        app.confirm_cancel_action()
-    }
+    s.check(plat.platform_has_left_controls(), "unified top-left window controls enabled on all platforms")
+    s.check(!app.is_titlebar_drag_region(8, 8, $&fonts), "window control excluded from drag")
+    _ := app.handle_pointer_down(8, 8, 0, $&fonts)
+    s.check(app.confirm_mode == 2 && !app.request_exit, "red close button prompts when dirty tabs exist")
+    app.confirm_cancel_action()
+    _ := app.handle_pointer_down(8, 24, 0, $&fonts)
+    _ := app.handle_pointer_down(24, 8, 0, $&fonts)
+    s.check(app.request_minimize && app.request_toggle_max, "window controls set minimize/toggle_max")
     app.request_exit = false
     app.request_minimize = false
     app.request_toggle_max = false

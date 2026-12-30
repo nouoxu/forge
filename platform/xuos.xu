@@ -104,8 +104,19 @@ pub fn host_desktop_set_title(h $&HostDesktopWindow, title &string) {
 
 pub fn host_desktop_minimize(h $&HostDesktopWindow) { _ := h }
 
+pub fn host_desktop_is_maximized(h &HostDesktopWindow) bool {
+    _ := h
+    << false
+}
+
 pub fn host_desktop_toggle_maximize(h $&HostDesktopWindow) bool {
     _ := h
+    << false
+}
+
+pub fn host_desktop_set_always_on_top(h $&HostDesktopWindow, on bool) bool {
+    _ := h
+    _ := on
     << false
 }
 
@@ -269,6 +280,10 @@ pub fn exec_external_cmd(
 
 pub fn platform_load_bg_image(path &string) BgImage {
     _ := path
+    << bg_image_empty()
+}
+
+pub fn platform_load_logo_image() BgImage {
     << bg_image_empty()
 }
 

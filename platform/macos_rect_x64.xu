@@ -1,0 +1,45 @@
+@forge/platform
+$macos !arm64
+
+#ffi
+
+@repr("C")
+struct ForgeMacPoint {
+    x f64
+    y f64
+}
+
+@repr("C")
+struct ForgeMacSize {
+    width f64
+    height f64
+}
+
+@repr("C")
+struct ForgeMacRect {
+    origin ForgeMacPoint
+    size ForgeMacSize
+}
+
+extern "C" {
+    fn hd_msg_rect_0_stret(fp c_ptr, out_rect c_ptr, obj c_ptr, sel c_ptr) = dynamic
+}
+
+fn dm_msg_rect_0(obj c_ptr, sel string) ForgeMacRect {
+    unsafe {
+        if ffi.is_null(obj) {
+            << ForgeMacRect{origin: ForgeMacPoint{x: 0.0, y: 0.0}, size: ForgeMacSize{width: 0.0, height: 0.0}}
+        }
+        buf := ffi.calloc(32)
+        if ffi.is_null(buf) {
+            << ForgeMacRect{origin: ForgeMacPoint{x: 0.0, y: 0.0}, size: ForgeMacSize{width: 0.0, height: 0.0}}
+        }
+        hd_msg_rect_0_stret(dm_stret(), buf, obj, dm_sel(sel))
+        r := ForgeMacRect{
+            origin: ForgeMacPoint{x: ffi.read_f64(buf, 0), y: ffi.read_f64(buf, 8)},
+            size: ForgeMacSize{width: ffi.read_f64(buf, 16), height: ffi.read_f64(buf, 24)}
+        }
+        ffi.free(buf)
+        << r
+    }
+}
