@@ -201,40 +201,6 @@ jobs:
           "$XU" run tests/editor_test.xu
           "$XU" run tests/workbench_test.xu
 
-      - name: Ensure Inno Setup 6 [Windows]
-        if: runner.os == 'Windows'
-        run: |
-          if ! command -v ISCC >/dev/null 2>&1 && \
-             [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] && \
-             [ ! -f "/c/Program Files/Inno Setup 6/ISCC.exe" ] && \
-             [ ! -f "$LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe" ]; then
-            if command -v choco >/dev/null 2>&1; then
-              choco install -y innosetup || true
-            fi
-            if ! command -v ISCC >/dev/null 2>&1 && \
-               [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] && \
-               [ ! -f "/c/Program Files/Inno Setup 6/ISCC.exe" ] && \
-               [ ! -f "$LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe" ] && \
-               command -v winget >/dev/null 2>&1; then
-              winget install --id JRSoftware.InnoSetup -e --silent --accept-package-agreements --accept-source-agreements || true
-            fi
-          fi
-          FOUND=0
-          for cand in "/c/Program Files (x86)/Inno Setup 6" "/c/Program Files/Inno Setup 6" "$LOCALAPPDATA/Programs/Inno Setup 6"; do
-            if [ -f "$cand/ISCC.exe" ]; then
-              echo "$cand" >> "$GITHUB_PATH"
-              FOUND=1
-              break
-            fi
-          done
-          if [ "$FOUND" -eq 0 ] && command -v ISCC >/dev/null 2>&1; then
-            FOUND=1
-          fi
-          if [ "$FOUND" -ne 1 ]; then
-            echo "ERROR: Inno Setup 6 ISCC.exe not found on Windows runner" >&2
-            exit 1
-          fi
-
       - name: Package release archive
         run: |
           mkdir -p dist/staged
@@ -255,12 +221,22 @@ jobs:
         run: |
           SETUP_EXE="$(ls dist/staged/Forge-*-${{ matrix.target }}-setup.exe | head -n 1)"
           test -f "$SETUP_EXE"
+          SETUP_WIN="$(cygpath -w "$(realpath "$SETUP_EXE")")"
+          "$XU" setup inspect "$SETUP_WIN" --verify
+          VERIFY_DIR="$RUNNER_TEMP/forge-verify"
           INST_POSIX="$RUNNER_TEMP/forge-inst-test"
-          rm -rf "$INST_POSIX"
+          rm -rf "$VERIFY_DIR" "$INST_POSIX"
+          mkdir -p "$VERIFY_DIR"
+          cp "$SETUP_EXE" "$VERIFY_DIR/setup.exe"
           INST_WIN="$(cygpath -w "$INST_POSIX")"
-          MSYS_NO_PATHCONV=1 "$SETUP_EXE" /VERYSILENT /NORESTART /CURRENTUSER "/DIR=$INST_WIN" '/TASKS='
+          VERIFY_EXE_WIN="$(cygpath -w "$VERIFY_DIR/setup.exe")"
+          MSYS_NO_PATHCONV=1 "$VERIFY_DIR/setup.exe" --yes --current-user --prefix "$INST_WIN" --no-modify-path --no-shortcuts
+          test -f "$INST_POSIX/forge.exe"
+          test -f "$INST_POSIX/uninstall.cmd"
           "$INST_POSIX/forge.exe" --version
-          MSYS_NO_PATHCONV=1 "$INST_POSIX/unins000.exe" /VERYSILENT /NORESTART
+          MSYS_NO_PATHCONV=1 "$VERIFY_DIR/setup.exe" --uninstall --yes --prefix "$INST_WIN" --no-modify-path --no-shortcuts
+          test ! -d "$INST_POSIX"
+          echo "PASS: verified $VERIFY_EXE_WIN silent install and uninstall"
 
       - name: Upload staged native archive
         uses: actions/upload-artifact@v4

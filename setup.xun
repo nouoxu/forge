@@ -1,0 +1,24 @@
+# Universal installer manifest for xu setup (XUPACK02)
+name: Forge
+id: org.xulang.forge
+version: !ver 0.3.2
+publisher: Xu Language Project
+description: Pure-Xu Cross-Platform Code & Text Editor
+homepage: https://forge.xulang.org
+accent: FB923C
+icon: assets/logo.png
+license: LICENSE
+compression: zstd
+compression_level: 6
+bins:
+  - forge.exe
+add_to_path: !b true
+shortcuts: !b true
+desktop_shortcut: !b false
+terminal: !b false
+app_category: Development;TextEditor;Utility;
+prefix:
+  macos: ~/.local/share/forge
+  linux: ~/.local/share/forge
+  windows_user: "%LOCALAPPDATA%\\Forge"
+  windows_system: "%ProgramFiles%\\Forge"

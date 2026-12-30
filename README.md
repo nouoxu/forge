@@ -57,7 +57,7 @@ Install **Forge** as a native desktop app and launch directly from **Launchpad /
   brew install --cask nouoxu/tap/forge
   ```
   Or download `Forge-*-macos-*.dmg` / `Forge-*-macos-*.pkg` (or `forge-*-macos-*-app.tar.gz`) from [GitHub Releases](https://github.com/nouoxu/forge/releases/latest). To build & install locally: `make install-app` (installs `/Applications/Forge.app` with `Forge.icns` and file associations).
-- **Windows (`x64` / `arm64`)**: Download `Forge-*-windows-*-setup.exe` (native Inno Setup installer with Start Menu shortcut, optional Desktop icon, `PATH`, Explorer *"Open with Forge"* context menu, `.xu`/`.xun` associations, and uninstaller), or use portable `forge-*-windows-*.zip` (includes `forge.exe` with `IMAGE_SUBSYSTEM_WINDOWS_GUI` plus `install-windows.ps1` / `uninstall-windows.ps1`).
+- **Windows (`x64` / `arm64`)**: Download `Forge-*-windows-*-setup.exe` (native `xu setup` / `XUPACK02` installer with Start Menu shortcut, `PATH` registration, and Add/Remove Programs uninstaller), or use portable `forge-*-windows-*.zip` (includes `forge.exe` with `IMAGE_SUBSYSTEM_WINDOWS_GUI` plus `install-windows.ps1` / `uninstall-windows.ps1`).
 - **Linux (`x64` / `arm64` / `riscv64` / `loongarch64`)**: Download `forge-*-linux-*.tar.gz`, extract, and run `./install-desktop.sh` to install `forge.svg` and `forge.desktop`.
 - **XUOS (`x64` / `arm64`)**: Download `forge-*-xuos-*.tar.gz` (`.xex` + `manifest.xun`).
 
