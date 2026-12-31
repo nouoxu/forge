@@ -1,0 +1,313 @@
+@forge/render
+
+fcore #forge/core
+plat #forge/platform
+#math
+#ui/draw
+#ui/font
+#ui/layout
+#ui/widgets
+
+pub struct ForgeWidgetCache {
+    pub inner widgets.ScreenRasterCache
+}
+
+pub fn forge_widget_cache_new() ForgeWidgetCache {
+    << ForgeWidgetCache{inner: widgets.screen_raster_cache_new()}
+}
+
+pub fn (c $&ForgeWidgetCache) invalidate() {
+    c.inner.invalidate()
+}
+
+pub fn (c $&ForgeWidgetCache) release_buffers() {
+    c.inner.release_buffers()
+}
+
+pub fn rgb_to_draw(rgb int) draw.Color {
+    << draw.rgb((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255)
+}
+
+pub fn widget_theme_sig(th &fcore.EditorTheme) string {
+    << str(th.is_dark) + ":" + str(th.canvas_bg) + ":" + str(th.surface_bg) + ":" +
+       str(th.elevated_bg) + ":" + str(th.fg_rgb) + ":" + str(th.accent_rgb) + ":" +
+       str(fcore.effective_border_rgb(th)) + ":" + str(th.corner_radius)
+}
+
+fn apply_control_palette(c $&widgets.ControlStyle, th &fcore.EditorTheme, is_input bool) {
+    bdr := fcore.effective_border_rgb(th)
+    ctrl_norm := fcore.blend_rgb(th.fg_rgb, th.elevated_bg, fcore.sel_i(th.is_dark, 20, 12))
+    ctrl_hov := fcore.blend_rgb(th.fg_rgb, th.elevated_bg, fcore.sel_i(th.is_dark, 36, 24))
+    ctrl_press := fcore.blend_rgb(th.canvas_bg, th.elevated_bg, fcore.sel_i(th.is_dark, 180, 150))
+    ctrl_dis := fcore.blend_rgb(th.canvas_bg, th.elevated_bg, 128)
+    ctrl_bdr := fcore.blend_rgb(th.fg_rgb, bdr, fcore.sel_i(th.is_dark, 40, 26))
+    on_acc := fcore.contrast_fg_for(th.accent_rgb)
+    c.palette.normal = rgb_to_draw(fcore.sel_i(is_input, th.canvas_bg, ctrl_norm))
+    c.palette.hovered = rgb_to_draw(fcore.sel_i(is_input, th.surface_bg, ctrl_hov))
+    c.palette.pressed = rgb_to_draw(ctrl_press)
+    c.palette.disabled = rgb_to_draw(ctrl_dis)
+    c.palette.foreground = rgb_to_draw(th.fg_rgb)
+    c.palette.muted = rgb_to_draw(th.muted_rgb)
+    c.palette.placeholder = rgb_to_draw(th.muted_rgb)
+    c.palette.accent = rgb_to_draw(th.accent_rgb)
+    c.palette.on_accent = rgb_to_draw(on_acc)
+    c.palette.selection = rgb_to_draw(th.accent_rgb)
+    c.palette.selection_text = rgb_to_draw(on_acc)
+    c.palette.focus = rgb_to_draw(fcore.blend_rgb(0xFFFFFF, th.accent_rgb, 68))
+    c.palette.border = rgb_to_draw(ctrl_bdr)
+    c.palette.read_only = rgb_to_draw(th.canvas_bg)
+}
+
+pub fn theme_to_widget_styles(th &fcore.EditorTheme) widgets.Styles {
+    $st := widgets.dark_styles()
+    if !th.is_dark { st = widgets.light_styles() }
+    st.background = rgb_to_draw(th.elevated_bg)
+    st.font = widgets.font_style(11.5)
+    bdr := fcore.effective_border_rgb(th)
+    ir := f64(fcore.clamp_i(th.corner_radius, 3, 7))
+
+    apply_control_palette($&st.button, th, false)
+    apply_control_palette($&st.checkbox, th, false)
+    apply_control_palette($&st.input, th, true)
+
+    st.button.font = widgets.font_style(11.0)
+    st.button.min_height = 24.0
+    st.button.min_width = 28.0
+    st.button.radius = ir
+    st.button.padding = layout.Insets{left: 6.0, top: 2.0, right: 6.0, bottom: 2.0}
+    st.button.focus_width = 1.5
+
+    st.checkbox.font = widgets.font_style(10.5)
+    st.checkbox.min_height = 22.0
+    st.checkbox.min_width = 36.0
+    st.checkbox.indicator_size = 14.0
+    st.checkbox.gap = 5.0
+    st.checkbox.padding = layout.Insets{left: 6.0, top: 2.0, right: 4.0, bottom: 2.0}
+    st.checkbox.palette.normal = rgb_to_draw(th.surface_bg)
+    st.checkbox.palette.border = rgb_to_draw(fcore.blend_rgb(th.fg_rgb, bdr, fcore.sel_i(th.is_dark, 54, 34)))
+
+    st.input.font = widgets.font_style(11.5)
+    st.input.min_height = 28.0
+    st.input.radius = ir
+    st.input.padding = layout.Insets{left: 10.0, top: 4.0, right: 10.0, bottom: 4.0}
+    st.input.focus_width = 1.5
+
+    $dis_btn := widgets.state_paint(widgets.STATE_DISABLED)
+    dis_btn.fields = widgets.PAINT_BACKGROUND | widgets.PAINT_FOREGROUND | widgets.PAINT_BORDER | widgets.PAINT_BORDER_WIDTH
+    dis_btn.background = rgb_to_draw(fcore.blend_rgb(th.surface_bg, th.elevated_bg, 145))
+    dis_btn.foreground = rgb_to_draw(fcore.blend_rgb(th.muted_rgb, th.elevated_bg, 175))
+    dis_btn.border = rgb_to_draw(fcore.blend_rgb(bdr, th.elevated_bg, 160))
+    dis_btn.border_width = 1.0
+    st.button.states = [dis_btn]
+    << st
+}
+
+pub fn try_patch(s $&widgets.Screen, id int, p &widgets.ControlStylePatch) {
+    s.set_control_style_patch(id, p) >>> (e) {
+        _ := e.msg()
+        <<
+    }
+}
+
+pub fn patch_modal_card(s $&widgets.Screen, id int, th &fcore.EditorTheme, radius f64) {
+    bdr := fcore.effective_border_rgb(th)
+    $p := widgets.control_style_patch()
+    p.fields = widgets.STYLE_PATCH_NORMAL | widgets.STYLE_PATCH_BORDER | widgets.STYLE_PATCH_BORDER_WIDTH | widgets.STYLE_PATCH_RADIUS
+    p.normal = rgb_to_draw(th.elevated_bg)
+    p.border = rgb_to_draw(bdr)
+    p.border_width = 1.0
+    p.radius = radius
+    try_patch(s, id, &p)
+}
+
+pub fn patch_header_card(s $&widgets.Screen, id int, th &fcore.EditorTheme, radius f64) {
+    $p := widgets.control_style_patch()
+    p.fields = widgets.STYLE_PATCH_NORMAL | widgets.STYLE_PATCH_BORDER_WIDTH | widgets.STYLE_PATCH_RADIUS
+    p.normal = rgb_to_draw(th.surface_bg)
+    p.border_width = 0.0
+    p.radius = radius
+    try_patch(s, id, &p)
+}
+
+pub fn patch_hairline_divider(s $&widgets.Screen, id int, th &fcore.EditorTheme, rgb int) {
+    _ := th
+    $p := widgets.control_style_patch()
+    p.fields = widgets.STYLE_PATCH_BORDER | widgets.STYLE_PATCH_BORDER_WIDTH | widgets.STYLE_PATCH_PADDING
+    p.border = rgb_to_draw(rgb)
+    p.border_width = 1.0
+    p.padding = layout.Insets{left: 0.0, top: 0.0, right: 0.0, bottom: 0.0}
+    try_patch(s, id, &p)
+}
+
+pub fn patch_seg_control(s $&widgets.Screen, id int, th &fcore.EditorTheme, rad f64) {
+    bdr := fcore.effective_border_rgb(th)
+    $p := widgets.control_style_patch()
+    p.fields = widgets.STYLE_PATCH_NORMAL | widgets.STYLE_PATCH_HOVERED | widgets.STYLE_PATCH_FOREGROUND |
+               widgets.STYLE_PATCH_ACCENT | widgets.STYLE_PATCH_BORDER | widgets.STYLE_PATCH_BORDER_WIDTH |
+               widgets.STYLE_PATCH_RADIUS | widgets.STYLE_PATCH_PADDING | widgets.STYLE_PATCH_FONT_SIZE |
+               widgets.STYLE_PATCH_MIN_SIZE
+    p.normal = rgb_to_draw(th.surface_bg)
+    p.hovered = rgb_to_draw(fcore.blend_rgb(th.fg_rgb, th.surface_bg, 22))
+    p.foreground = rgb_to_draw(th.fg_rgb)
+    p.accent = rgb_to_draw(th.accent_rgb)
+    p.border = rgb_to_draw(bdr)
+    p.border_width = 1.0
+    p.radius = rad
+    p.padding = layout.Insets{left: 2.0, top: 2.0, right: 2.0, bottom: 2.0}
+    p.font_size = 10.5
+    p.min_width = 36.0
+    p.min_height = 24.0
+    try_patch(s, id, &p)
+}
+
+pub fn patch_tonal_btn(s $&widgets.Screen, id int, th &fcore.EditorTheme, rad f64) {
+    bdr := fcore.effective_border_rgb(th)
+    $p := widgets.control_style_patch()
+    p.fields = widgets.STYLE_PATCH_NORMAL | widgets.STYLE_PATCH_HOVERED | widgets.STYLE_PATCH_PRESSED |
+               widgets.STYLE_PATCH_FOREGROUND | widgets.STYLE_PATCH_BORDER | widgets.STYLE_PATCH_BORDER_WIDTH |
+               widgets.STYLE_PATCH_RADIUS | widgets.STYLE_PATCH_PADDING | widgets.STYLE_PATCH_FONT_SIZE |
+               widgets.STYLE_PATCH_MIN_SIZE
+    p.normal = rgb_to_draw(th.surface_bg)
+    p.hovered = rgb_to_draw(fcore.blend_rgb(th.fg_rgb, th.surface_bg, fcore.sel_i(th.is_dark, 28, 18)))
+    p.pressed = rgb_to_draw(fcore.blend_rgb(th.canvas_bg, th.surface_bg, 150))
+    p.foreground = rgb_to_draw(th.fg_rgb)
+    p.border = rgb_to_draw(bdr)
+    p.border_width = 1.0
+    p.radius = rad
+    p.padding = layout.Insets{left: 6.0, top: 2.0, right: 6.0, bottom: 2.0}
+    p.font_size = 11.0
+    p.min_width = 28.0
+    p.min_height = 24.0
+    try_patch(s, id, &p)
+}
+
+pub fn patch_primary_btn(s $&widgets.Screen, id int, th &fcore.EditorTheme, rad f64) {
+    on_acc := fcore.contrast_fg_for(th.accent_rgb)
+    hov := fcore.blend_rgb(0xFFFFFF, th.accent_rgb, 30)
+    $p := widgets.control_style_patch()
+    p.fields = widgets.STYLE_PATCH_NORMAL | widgets.STYLE_PATCH_HOVERED | widgets.STYLE_PATCH_PRESSED |
+               widgets.STYLE_PATCH_FOREGROUND | widgets.STYLE_PATCH_BORDER | widgets.STYLE_PATCH_BORDER_WIDTH |
+               widgets.STYLE_PATCH_RADIUS | widgets.STYLE_PATCH_PADDING | widgets.STYLE_PATCH_FONT_SIZE |
+               widgets.STYLE_PATCH_FONT_WEIGHT | widgets.STYLE_PATCH_MIN_SIZE
+    p.normal = rgb_to_draw(th.accent_rgb)
+    p.hovered = rgb_to_draw(hov)
+    p.pressed = rgb_to_draw(fcore.blend_rgb(0x000000, th.accent_rgb, 28))
+    p.foreground = rgb_to_draw(on_acc)
+    p.border = rgb_to_draw(th.accent_rgb)
+    p.border_width = 1.0
+    p.radius = rad
+    p.padding = layout.Insets{left: 6.0, top: 2.0, right: 6.0, bottom: 2.0}
+    p.font_size = 11.0
+    p.font_weight = 600
+    p.min_width = 36.0
+    p.min_height = 26.0
+    try_patch(s, id, &p)
+}
+
+pub fn patch_danger_btn(s $&widgets.Screen, id int, th &fcore.EditorTheme, rad f64) {
+    bdr := fcore.effective_border_rgb(th)
+    $p := widgets.control_style_patch()
+    p.fields = widgets.STYLE_PATCH_NORMAL | widgets.STYLE_PATCH_HOVERED | widgets.STYLE_PATCH_PRESSED |
+               widgets.STYLE_PATCH_FOREGROUND | widgets.STYLE_PATCH_BORDER | widgets.STYLE_PATCH_BORDER_WIDTH |
+               widgets.STYLE_PATCH_RADIUS | widgets.STYLE_PATCH_PADDING | widgets.STYLE_PATCH_FONT_SIZE |
+               widgets.STYLE_PATCH_MIN_SIZE
+    p.normal = rgb_to_draw(th.surface_bg)
+    p.hovered = rgb_to_draw(fcore.blend_rgb(th.diag_err_rgb, th.surface_bg, 56))
+    p.pressed = rgb_to_draw(fcore.blend_rgb(th.diag_err_rgb, th.surface_bg, 84))
+    p.foreground = rgb_to_draw(th.fg_rgb)
+    p.border = rgb_to_draw(bdr)
+    p.border_width = 1.0
+    p.radius = rad
+    p.padding = layout.Insets{left: 6.0, top: 2.0, right: 6.0, bottom: 2.0}
+    p.font_size = 11.0
+    p.min_width = 36.0
+    p.min_height = 26.0
+    $hov_r := widgets.state_paint(widgets.STATE_HOVERED)
+    hov_r.fields = widgets.PAINT_FOREGROUND | widgets.PAINT_BORDER
+    hov_r.foreground = rgb_to_draw(th.diag_err_rgb)
+    hov_r.border = rgb_to_draw(fcore.blend_rgb(th.diag_err_rgb, bdr, 128))
+    _ := p.add_state(&hov_r) >>> (e) {
+        _ := e.msg()
+        <<
+    }
+    try_patch(s, id, &p)
+}
+
+pub fn patch_label_style(s $&widgets.Screen, id int, weight int, rgb int, align_x f64) {
+    $p := widgets.control_style_patch()
+    p.fields = widgets.STYLE_PATCH_FONT_WEIGHT | widgets.STYLE_PATCH_FOREGROUND | widgets.STYLE_PATCH_ALIGN
+    p.font_weight = weight
+    p.foreground = rgb_to_draw(rgb)
+    p.align_x = align_x
+    p.align_y = 0.5
+    try_patch(s, id, &p)
+}
+
+fn render_xdf_text_span(
+    raster $&plat.SwRaster,
+    fonts $&FontContext,
+    bstack &font.FontStack,
+    sp &widgets.XdfTextSpan,
+    ox int,
+    oy int
+) {
+    if sp.text.len == 0 || sp.alpha <= 0.001 || (sp.rgba & 255) == 0 { << }
+    $dev_x := sp.x
+    $dev_y := sp.y
+    px_size := sp.size
+    if sp.centered {
+        w_cjk := f64(fonts.ui_text_width(px_size, &sp.text))
+        if math.abs(w_cjk - sp.builtin_width) > 0.5 {
+            dev_x = math.max(sp.cx0 + 2.0, dev_x - 0.5 * (w_cjk - sp.builtin_width))
+        }
+    }
+    bi_lm := bstack.line_metrics(px_size) >>> (e) {
+        _ := e.msg()
+        <<
+    }
+    ui_lm := fonts.ui_stack.line_metrics(px_size) >>> (e) {
+        _ := e.msg()
+        <<
+    }
+    bi_h := bi_lm.ascent - bi_lm.descent
+    ui_h := ui_lm.ascent - ui_lm.descent
+    dev_y = dev_y + 0.5 * (bi_h - ui_h)
+    rgb := (sp.rgba >> 8) & 0xFFFFFF
+    ta := fcore.clamp_i(int(math.round(f64(sp.rgba & 255) * sp.alpha)), 0, 255)
+    _ := fonts.draw_ui_text(
+        raster,
+        ox + int(math.round(dev_x)),
+        oy + int(math.round(dev_y)),
+        px_size,
+        rgb,
+        ta,
+        false,
+        &sp.text,
+        ox + int(math.floor(sp.cx0)),
+        oy + int(math.floor(sp.cy0)),
+        ox + int(math.ceil(sp.cx1)),
+        oy + int(math.ceil(sp.cy1))
+    )
+}
+
+pub fn render_widget_screen(
+    s $&widgets.Screen,
+    cache $&ForgeWidgetCache,
+    raster $&plat.SwRaster,
+    fonts $&FontContext,
+    ox int,
+    oy int,
+    card_alpha int
+) {
+    $ok := false
+    spans := widgets.screen_raster_prepare(s, $&cache.inner, $&ok)
+    if !ok { << }
+    base := raster.pix_ptr()
+    if (base as usize) != usize(0) {
+        raster.mark_dirty_rows(oy, oy + cache.inner.bg_rb.height)
+        widgets.screen_raster_composite_argb_ptr(&cache.inner.bg_rb, base, raster.width, raster.height, raster.width, ox, oy, card_alpha)
+    }
+    for i in 0:spans.len {
+        render_xdf_text_span(raster, fonts, &cache.inner.builtin_stack, &spans[i], ox, oy)
+    }
+}

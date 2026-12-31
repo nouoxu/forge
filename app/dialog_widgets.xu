@@ -1,0 +1,579 @@
+@forge/app
+
+fcore #forge/core
+fi18n #forge/i18n
+plat #forge/platform
+frend #forge/render
+#math
+#strings
+#time
+#ui
+#ui/draw
+#ui/widgets
+
+pub struct ConfirmWidgetHost {
+    pub built bool
+    pub w int
+    pub h int
+    pub locale int
+    pub theme_sig string
+    pub confirm_mode int
+    pub confirm_tab_idx int
+    pub dirty_sig string
+    pub last_cursor int
+    pub screen widgets.Screen
+    pub cache frend.ForgeWidgetCache
+    pub btn_close int
+    pub btn_discard int
+    pub btn_cancel int
+    pub btn_save int
+}
+
+pub struct SaveAsWidgetHost {
+    pub built bool
+    pub w int
+    pub h int
+    pub locale int
+    pub theme_sig string
+    pub dir_sig string
+    pub last_cursor int
+    pub screen widgets.Screen
+    pub cache frend.ForgeWidgetCache
+    pub btn_close int
+    pub inp_path int
+    pub seg_enc1 int
+    pub seg_enc2 int
+    pub seg_eol int
+    pub btn_cancel int
+    pub btn_save int
+}
+
+pub struct ForgeDialogHosts {
+    pub confirm_ui ConfirmWidgetHost
+    pub save_as_ui SaveAsWidgetHost
+    pub prefs_ed_ui PrefsEditorWidgetHost
+}
+
+pub fn make_hostless_screen(w f64, h f64) widgets.Screen {
+    cw := math.max(16.0, w)
+    ch := math.max(16.0, h)
+    << widgets.hostless_screen(cw, ch) >>> (e) {
+        println("forge: hostless_screen error: " + e.msg())
+        <<< 1
+    }
+}
+
+pub fn w_place(s $&widgets.Screen, id int, x f64, y f64, w f64, h f64) {
+    if id <= 0 { << }
+    s.place(id, x, y, w, h) >>> (e) {
+        _ := e.msg()
+        <<
+    }
+}
+
+pub fn w_card(s $&widgets.Screen) int {
+    << s.card() >>> (e) {
+        _ := e.msg()
+        << 0
+    }
+}
+
+pub fn w_divider(s $&widgets.Screen) int {
+    << s.divider(widgets.AXIS_HORIZONTAL) >>> (e) {
+        _ := e.msg()
+        << 0
+    }
+}
+
+pub fn w_label(s $&widgets.Screen, text string, sz f64, muted bool, weight int, rgb int, align_x f64, x f64, y f64, w f64, h f64) int {
+    id := s.label(text, sz, muted) >>> (e) {
+        _ := e.msg()
+        << 0
+    }
+    frend.patch_label_style(s, id, weight, rgb, align_x)
+    w_place(s, id, x, y, w, h)
+    << id
+}
+
+pub fn w_btn(s $&widgets.Screen, label string) int {
+    << s.button(label) >>> (e) {
+        _ := e.msg()
+        << 0
+    }
+}
+
+pub fn w_modal_close(s $&widgets.Screen) int {
+    << s.modal_close_button() >>> (e) {
+        _ := e.msg()
+        << 0
+    }
+}
+
+pub fn w_segmented(s $&widgets.Screen, opts &[]string, sel int) int {
+    << s.segmented(opts, sel) >>> (e) {
+        _ := e.msg()
+        << 0
+    }
+}
+
+pub fn w_checkbox(s $&widgets.Screen, label string, checked bool) int {
+    << s.checkbox(label, checked) >>> (e) {
+        _ := e.msg()
+        << 0
+    }
+}
+
+pub fn w_input(s $&widgets.Screen, val string) int {
+    << s.input(val) >>> (e) {
+        _ := e.msg()
+        << 0
+    }
+}
+
+pub fn w_set_text(s $&widgets.Screen, id int, txt string) {
+    if id <= 0 { << }
+    s.set_text(id, txt) >>> (e) {
+        _ := e.msg()
+        <<
+    }
+}
+
+pub fn w_set_val(s $&widgets.Screen, id int, txt string) {
+    if id <= 0 { << }
+    s.set_value(id, txt) >>> (e) {
+        _ := e.msg()
+        <<
+    }
+}
+
+pub fn w_set_sel(s $&widgets.Screen, id int, idx int) {
+    if id <= 0 { << }
+    s.set_selected(id, idx) >>> (e) {
+        _ := e.msg()
+        <<
+    }
+}
+
+pub fn w_set_toggle(s $&widgets.Screen, id int, on bool) {
+    if id <= 0 { << }
+    s.set_toggle_value(id, on) >>> (e) {
+        _ := e.msg()
+        <<
+    }
+}
+
+pub fn w_set_enabled(s $&widgets.Screen, id int, en bool) {
+    if id <= 0 { << }
+    s.set_enabled(id, en) >>> (e) {
+        _ := e.msg()
+        <<
+    }
+}
+
+pub fn w_dispatch(s $&widgets.Screen, ev &ui.InputEvent) []widgets.Action {
+    << s.dispatch(ev) >>> (e) {
+        _ := e.msg()
+        << []widgets.Action{}
+    }
+}
+
+pub fn w_hit(s $&widgets.Screen, x f64, y f64) int {
+    << s.hit_test(x, y) >>> (e) {
+        _ := e.msg()
+        << 0
+    }
+}
+
+pub fn make_widget_ev(kind int, lx int, ly int, btn int, btns int, mods int) ui.InputEvent {
+    << ui.InputEvent{
+        kind: kind, window_id: 1, canvas_id: 1, generation: 1,
+        x: f64(lx), y: f64(ly), dx: 0.0, dy: 0.0,
+        button: btn, buttons: btns, modifiers: mods,
+        key: 0, scan: 0, repeat: 0, click_count: 1,
+        time_ns: time.instant().nanoseconds()
+    }
+}
+
+pub fn forge_dialog_hosts_new() ForgeDialogHosts {
+    << ForgeDialogHosts{
+        confirm_ui: ConfirmWidgetHost{
+            built: false, w: 0, h: 0, locale: -1, theme_sig: "",
+            confirm_mode: 0, confirm_tab_idx: -1, dirty_sig: "", last_cursor: fcore.CUR_ARROW,
+            screen: make_hostless_screen(16.0, 16.0),
+            cache: frend.forge_widget_cache_new(),
+            btn_close: 0, btn_discard: 0, btn_cancel: 0, btn_save: 0
+        },
+        save_as_ui: SaveAsWidgetHost{
+            built: false, w: 0, h: 0, locale: -1, theme_sig: "",
+            dir_sig: "", last_cursor: fcore.CUR_ARROW,
+            screen: make_hostless_screen(16.0, 16.0),
+            cache: frend.forge_widget_cache_new(),
+            btn_close: 0, inp_path: 0, seg_enc1: 0, seg_enc2: 0, seg_eol: 0,
+            btn_cancel: 0, btn_save: 0
+        },
+        prefs_ed_ui: prefs_editor_widget_host_new()
+    }
+}
+
+fn confirm_dirty_sig(a &ForgeApp) string {
+    $tname := ""
+    if a.confirm_mode == 1 && a.confirm_tab_idx >= 0 && a.confirm_tab_idx < a.panes.len {
+        tname = a.panes[a.confirm_tab_idx].doc.title + ""
+    }
+    << str(a.dirty_pane_count()) + "|" + tname + "|" + confirm_dirty_names_summary(a, 38)
+}
+
+fn confirm_ensure_built(a $&ForgeApp, pw int, ph int) {
+    tsig := frend.widget_theme_sig(&a.theme)
+    dsig := confirm_dirty_sig(a)
+    dirty_sum := confirm_dirty_names_summary(a, 38)
+    dirty_cnt := a.dirty_pane_count()
+    cmode := a.confirm_mode
+    ctab := a.confirm_tab_idx
+    loc := a.locale
+    th := fcore.theme_clone(&a.theme)
+    $tname := ""
+    if ctab >= 0 && ctab < a.panes.len {
+        tname = a.panes[ctab].doc.title + ""
+    }
+    h := $&a.dlg_ui.confirm_ui
+    if h.built && h.w == pw && h.h == ph && h.locale == loc && h.theme_sig == tsig &&
+       h.confirm_mode == cmode && h.confirm_tab_idx == ctab && h.dirty_sig == dsig {
+        <<
+    }
+    bdr := fcore.effective_border_rgb(&th)
+    cr := f64(fcore.clamp_i(th.corner_radius, 4, 12))
+    ir := f64(fcore.clamp_i(th.corner_radius, 3, 7))
+    fw := f64(pw)
+    fh := f64(ph)
+
+    $s := make_hostless_screen(fw, fh)
+    st := frend.theme_to_widget_styles(&th)
+    s.set_styles(&st) >>> (e) { _ := e.msg()
+        << }
+
+    card := w_card($&s)
+    frend.patch_modal_card($&s, card, &th, cr)
+    w_place($&s, card, 0.0, 0.0, fw, fh)
+
+    hdr := w_card($&s)
+    frend.patch_header_card($&s, hdr, &th, math.max(2.0, cr - 1.0))
+    w_place($&s, hdr, 1.0, 1.0, fw - 2.0, 35.0)
+    hdr_fill := w_card($&s)
+    frend.patch_header_card($&s, hdr_fill, &th, 0.0)
+    w_place($&s, hdr_fill, 1.0, 18.0, fw - 2.0, 18.0)
+
+    div_top := w_divider($&s)
+    frend.patch_hairline_divider($&s, div_top, &th, bdr)
+    w_place($&s, div_top, 1.0, 36.0, fw - 2.0, 1.0)
+
+    h.btn_close = w_modal_close($&s)
+    w_place($&s, h.btn_close, 7.0, 7.0, 22.0, 22.0)
+
+    _ := w_label($&s, fi18n.tr(loc, "forge.unsaved_title"), 12.0, false, 600, th.fg_rgb, 0.0, 38.0, 1.0, fw - 54.0, 35.0)
+
+    $msg := fi18n.tr(loc, "forge.unsaved_quit_msg")
+    $sub := fi18n.tr(loc, "forge.unsaved_count_pfx") + dirty_sum
+    if cmode == 1 {
+        msg = fi18n.tr(loc, "forge.unsaved_tab_msg")
+        sub = fcore.sel_s(tname.len > 0, tname + " · ", "") + fi18n.tr(loc, "forge.unsaved_sub")
+    }
+    _ := w_label($&s, msg, 13.0, false, 600, th.fg_rgb, 0.0, 60.0, 50.0, fw - 76.0, 24.0)
+    _ := w_label($&s, sub, 11.0, true, 400, th.muted_rgb, 0.0, 60.0, 75.0, fw - 76.0, 20.0)
+
+    h.btn_discard = w_btn($&s, fi18n.tr(loc, "forge.btn_dont_save"))
+    frend.patch_danger_btn($&s, h.btn_discard, &th, ir)
+    w_place($&s, h.btn_discard, 18.0, 114.0, 92.0, 28.0)
+
+    h.btn_cancel = w_btn($&s, fi18n.tr(loc, "forge.btn_cancel"))
+    frend.patch_tonal_btn($&s, h.btn_cancel, &th, ir)
+    w_place($&s, h.btn_cancel, fw - 202.0, 114.0, 86.0, 28.0)
+
+    save_lbl := fcore.sel_s(cmode == 2 && dirty_cnt > 1, fi18n.tr(loc, "forge.btn_save_all"), fi18n.tr(loc, "forge.save_as_btn"))
+    h.btn_save = w_btn($&s, save_lbl)
+    frend.patch_primary_btn($&s, h.btn_save, &th, ir)
+    w_place($&s, h.btn_save, fw - 108.0, 114.0, 90.0, 28.0)
+
+    div_bot := w_divider($&s)
+    frend.patch_hairline_divider($&s, div_bot, &th, bdr)
+    w_place($&s, div_bot, 1.0, fh - 30.0, fw - 2.0, 1.0)
+    _ := w_label($&s, fi18n.tr(loc, "forge.confirm_keys"), 10.5, true, 400, th.muted_rgb, 0.0, 16.0, fh - 29.0, fw - 32.0, 28.0)
+
+    h.screen = s
+    h.cache.invalidate()
+    h.w = pw
+    h.h = ph
+    h.locale = loc
+    h.theme_sig = tsig
+    h.confirm_mode = cmode
+    h.confirm_tab_idx = ctab
+    h.dirty_sig = dsig
+    h.built = true
+}
+
+pub fn render_confirm_close_widget_modal(raster $&plat.SwRaster, fonts $&frend.FontContext, app $&ForgeApp) {
+    $px := 0
+    $py := 0
+    $pw := 0
+    $ph := 0
+    confirm_close_modal_bounds(app.width, app.height, $&px, $&py, $&pw, $&ph)
+    confirm_ensure_built(app, pw, ph)
+    th := &app.theme
+    cr := fcore.clamp_i(th.corner_radius, 4, 12)
+    raster.fill_rect_alpha(0, 0, app.width, app.height, 0x000000, fcore.sel_i(th.is_dark, 118, 62))
+    raster.fill_soft_shadow(px, py, pw, ph, cr, 16, fcore.sel_i(th.is_dark, 128, 60))
+    frend.render_widget_screen($&app.dlg_ui.confirm_ui.screen, $&app.dlg_ui.confirm_ui.cache, raster, fonts, px, py, 255)
+    // Vector warning emblem inside dialog body
+    icon_cx := px + 34
+    icon_cy := py + 73
+    warn_col := th.diag_warn_rgb
+    raster.fill_circle_alpha(icon_cx, icon_cy, 15, warn_col, 38)
+    raster.fill_circle(icon_cx, icon_cy, 11, warn_col)
+    ic_fg := fcore.contrast_fg_for(warn_col)
+    raster.fill_rect(icon_cx - 1, icon_cy - 6, 2, 8, ic_fg)
+    raster.fill_rect(icon_cx - 1, icon_cy + 4, 2, 2, ic_fg)
+}
+
+pub fn handle_confirm_close_widget_click(a $&ForgeApp, mx int, my int) bool {
+    $px := 0
+    $py := 0
+    $pw := 0
+    $ph := 0
+    confirm_close_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
+    if !fcore.rect_contains(px, py, pw, ph, mx, my) {
+        a.confirm_cancel_action()
+        << true
+    }
+    confirm_ensure_built(a, pw, ph)
+    lx := mx - px
+    ly := my - py
+    ev_dn := make_widget_ev(ui.EV_POINTER_DOWN, lx, ly, ui.BUTTON_LEFT, 1, 0)
+    ev_up := make_widget_ev(ui.EV_POINTER_UP, lx, ly, ui.BUTTON_LEFT, 0, 0)
+    _ := w_dispatch($&a.dlg_ui.confirm_ui.screen, &ev_dn)
+    acts := w_dispatch($&a.dlg_ui.confirm_ui.screen, &ev_up)
+    for i in 0:acts.len {
+        if acts[i].kind == widgets.ACTION_ACTIVATE {
+            id := acts[i].id
+            if id == a.dlg_ui.confirm_ui.btn_close || id == a.dlg_ui.confirm_ui.btn_cancel {
+                a.confirm_cancel_action()
+            } else if id == a.dlg_ui.confirm_ui.btn_discard {
+                a.confirm_discard_action()
+            } else if id == a.dlg_ui.confirm_ui.btn_save {
+                a.confirm_save_action()
+            }
+        }
+    }
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn confirm_close_widget_cursor(a &ForgeApp, mx int, my int) int {
+    $px := 0
+    $py := 0
+    $pw := 0
+    $ph := 0
+    confirm_close_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
+    by := py + 114
+    if fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) ||
+       fcore.rect_contains(px + 18, by, 92, 28, mx, my) ||
+       fcore.rect_contains(px + pw - 202, by, 86, 28, mx, my) ||
+       fcore.rect_contains(px + pw - 108, by, 90, 28, mx, my) {
+        << fcore.CUR_POINTER
+    }
+    << fcore.CUR_ARROW
+}
+
+fn save_as_dir_display(a &ForgeApp) string {
+    $dir_s := fcore.normalize_rel_path(&a.root_dir)
+    if dir_s.len == 0 || dir_s == "." {
+        dir_s = plat.platform_initial_cwd()
+    }
+    << fcore.truncate_left_ellipsis(&dir_s, 54)
+}
+
+fn save_as_ensure_built(a $&ForgeApp, pw int, ph int) {
+    tsig := frend.widget_theme_sig(&a.theme)
+    dsig := save_as_dir_display(a)
+    h := $&a.dlg_ui.save_as_ui
+    if !h.built || h.w != pw || h.h != ph || h.locale != a.locale || h.theme_sig != tsig || h.dir_sig != dsig {
+        th := &a.theme
+        bdr := fcore.effective_border_rgb(th)
+        cr := f64(fcore.clamp_i(th.corner_radius, 4, 12))
+        ir := f64(fcore.clamp_i(th.corner_radius, 3, 7))
+        loc := a.locale
+        fw := f64(pw)
+        fh := f64(ph)
+
+        $s := make_hostless_screen(fw, fh)
+        st := frend.theme_to_widget_styles(th)
+        s.set_styles(&st) >>> (e) { _ := e.msg()
+            << }
+
+        card := w_card($&s)
+        frend.patch_modal_card($&s, card, th, cr)
+        w_place($&s, card, 0.0, 0.0, fw, fh)
+
+        hdr := w_card($&s)
+        frend.patch_header_card($&s, hdr, th, math.max(2.0, cr - 1.0))
+        w_place($&s, hdr, 1.0, 1.0, fw - 2.0, 35.0)
+        hdr_fill := w_card($&s)
+        frend.patch_header_card($&s, hdr_fill, th, 0.0)
+        w_place($&s, hdr_fill, 1.0, 18.0, fw - 2.0, 18.0)
+
+        div_top := w_divider($&s)
+        frend.patch_hairline_divider($&s, div_top, th, bdr)
+        w_place($&s, div_top, 1.0, 36.0, fw - 2.0, 1.0)
+
+        h.btn_close = w_modal_close($&s)
+        w_place($&s, h.btn_close, 7.0, 7.0, 22.0, 22.0)
+
+        _ := w_label($&s, fi18n.tr(loc, "forge.save_as_title"), 12.0, false, 600, th.fg_rgb, 0.0, 38.0, 1.0, fw - 54.0, 35.0)
+        _ := w_label($&s, fi18n.tr(loc, "forge.save_as_dir") + " " + dsig, 10.5, true, 400, th.muted_rgb, 0.0, 16.0, 44.0, fw - 32.0, 18.0)
+
+        h.inp_path = w_input($&s, a.save_as_buf + "")
+        w_place($&s, h.inp_path, 16.0, 68.0, fw - 32.0, 30.0)
+
+        _ := w_label($&s, fi18n.tr(loc, "forge.enc_lbl"), 10.5, true, 600, th.muted_rgb, 0.0, 16.0, 108.0, fw - 32.0, 18.0)
+        enc_r1 := ["UTF-8", "UTF-8 BOM", "UTF-16 LE", "UTF-16 BE"]
+        enc_r2 := ["GBK", "Win-1252", "Latin-1"]
+        h.seg_enc1 = w_segmented($&s, &enc_r1, fcore.sel_i(a.save_as_enc <= 3, a.save_as_enc, -1))
+        frend.patch_seg_control($&s, h.seg_enc1, th, ir)
+        w_place($&s, h.seg_enc1, 16.0, 132.0, fw - 32.0, 26.0)
+        h.seg_enc2 = w_segmented($&s, &enc_r2, fcore.sel_i(a.save_as_enc >= 4, a.save_as_enc - 4, -1))
+        frend.patch_seg_control($&s, h.seg_enc2, th, ir)
+        w_place($&s, h.seg_enc2, 16.0, 162.0, fw - 32.0, 26.0)
+
+        _ := w_label($&s, fi18n.tr(loc, "forge.eol_lbl"), 10.5, true, 600, th.muted_rgb, 0.0, 16.0, 202.0, 52.0, 28.0)
+        eols := ["LF", "CRLF"]
+        h.seg_eol = w_segmented($&s, &eols, fcore.sel_i(a.save_as_crlf, 1, 0))
+        frend.patch_seg_control($&s, h.seg_eol, th, ir)
+        w_place($&s, h.seg_eol, 72.0, 203.0, 148.0, 26.0)
+
+        h.btn_cancel = w_btn($&s, fi18n.tr(loc, "forge.btn_cancel"))
+        frend.patch_tonal_btn($&s, h.btn_cancel, th, ir)
+        w_place($&s, h.btn_cancel, fw - 196.0, 202.0, 86.0, 28.0)
+
+        h.btn_save = w_btn($&s, fi18n.tr(loc, "forge.save_as_btn"))
+        frend.patch_primary_btn($&s, h.btn_save, th, ir)
+        w_place($&s, h.btn_save, fw - 102.0, 202.0, 86.0, 28.0)
+
+        div_bot := w_divider($&s)
+        frend.patch_hairline_divider($&s, div_bot, th, bdr)
+        w_place($&s, div_bot, 1.0, 244.0, fw - 2.0, 1.0)
+        _ := w_label($&s, fi18n.tr(loc, "forge.save_as_keys"), 10.5, true, 400, th.muted_rgb, 0.0, 16.0, 245.0, fw - 32.0, 32.0)
+
+        h.screen = s
+        h.cache.invalidate()
+        h.w = pw
+        h.h = ph
+        h.locale = loc
+        h.theme_sig = tsig
+        h.dir_sig = dsig
+        h.built = true
+    }
+    w_set_val($&h.screen, h.inp_path, a.save_as_buf + "")
+    w_set_sel($&h.screen, h.seg_enc1, fcore.sel_i(a.save_as_enc <= 3, a.save_as_enc, -1))
+    w_set_sel($&h.screen, h.seg_enc2, fcore.sel_i(a.save_as_enc >= 4, a.save_as_enc - 4, -1))
+    w_set_sel($&h.screen, h.seg_eol, fcore.sel_i(a.save_as_crlf, 1, 0))
+    w_set_enabled($&h.screen, h.btn_save, strings.trim_space(&a.save_as_buf).len > 0)
+}
+
+pub fn render_save_as_widget_modal(raster $&plat.SwRaster, fonts $&frend.FontContext, app $&ForgeApp) {
+    $px := 0
+    $py := 0
+    $pw := 0
+    $ph := 0
+    save_as_modal_bounds(app.width, app.height, $&px, $&py, $&pw, $&ph)
+    save_as_ensure_built(app, pw, ph)
+    th := &app.theme
+    cr := fcore.clamp_i(th.corner_radius, 4, 12)
+    raster.fill_rect_alpha(0, 0, app.width, app.height, 0x000000, fcore.sel_i(th.is_dark, 118, 62))
+    raster.fill_soft_shadow(px, py, pw, ph, cr, 16, fcore.sel_i(th.is_dark, 124, 58))
+    frend.render_widget_screen($&app.dlg_ui.save_as_ui.screen, $&app.dlg_ui.save_as_ui.cache, raster, fonts, px, py, 255)
+}
+
+pub fn handle_save_as_widget_click(a $&ForgeApp, mx int, my int) bool {
+    $px := 0
+    $py := 0
+    $pw := 0
+    $ph := 0
+    save_as_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
+    if !fcore.rect_contains(px, py, pw, ph, mx, my) {
+        a.save_as_open = false
+        a.on_save_as_cancelled()
+        a.needs_full_redraw = true
+        << true
+    }
+    save_as_ensure_built(a, pw, ph)
+    lx := mx - px
+    ly := my - py
+    ev_dn := make_widget_ev(ui.EV_POINTER_DOWN, lx, ly, ui.BUTTON_LEFT, 1, 0)
+    ev_up := make_widget_ev(ui.EV_POINTER_UP, lx, ly, ui.BUTTON_LEFT, 0, 0)
+    _ := w_dispatch($&a.dlg_ui.save_as_ui.screen, &ev_dn)
+    acts := w_dispatch($&a.dlg_ui.save_as_ui.screen, &ev_up)
+    for i in 0:acts.len {
+        id := acts[i].id
+        kind := acts[i].kind
+        if kind == widgets.ACTION_ACTIVATE {
+            if id == a.dlg_ui.save_as_ui.btn_close || id == a.dlg_ui.save_as_ui.btn_cancel {
+                a.save_as_open = false
+                a.on_save_as_cancelled()
+            } else if id == a.dlg_ui.save_as_ui.btn_save {
+                buf_copy := a.save_as_buf + ""
+                _ := a.save_active_as(&buf_copy, a.save_as_enc, a.save_as_crlf)
+            }
+        } else if kind == widgets.ACTION_CHANGE {
+            idx := int(math.round(acts[i].value))
+            if id == a.dlg_ui.save_as_ui.seg_enc1 && idx >= 0 {
+                a.save_as_enc = idx
+            } else if id == a.dlg_ui.save_as_ui.seg_enc2 && idx >= 0 {
+                a.save_as_enc = 4 + idx
+            } else if id == a.dlg_ui.save_as_ui.seg_eol && idx >= 0 {
+                a.save_as_crlf = idx == 1
+            }
+        }
+    }
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn save_as_cursor_shape(a &ForgeApp, mx int, my int) int {
+    $sx := 0
+    $sy := 0
+    $sw := 0
+    $sh := 0
+    save_as_modal_bounds(a.width, a.height, $&sx, $&sy, $&sw, $&sh)
+    if fcore.rect_contains(sx + 16, sy + 68, sw - 32, 30, mx, my) { << fcore.CUR_TEXT }
+    if fcore.rect_contains(sx + 16, sy + 132, sw - 32, 98, mx, my) || fcore.rect_contains(sx + 7, sy + 7, 22, 22, mx, my) {
+        << fcore.CUR_POINTER
+    }
+    << fcore.CUR_ARROW
+}
+
+pub fn handle_dialog_widget_move(a $&ForgeApp, mx int, my int) {
+    if a.confirm_mode != 0 {
+        $px := 0
+        $py := 0
+        $pw := 0
+        $ph := 0
+        confirm_close_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
+        confirm_ensure_built(a, pw, ph)
+        ev := make_widget_ev(ui.EV_POINTER_MOVE, mx - px, my - py, 0, 0, 0)
+        _ := w_dispatch($&a.dlg_ui.confirm_ui.screen, &ev)
+        <<
+    }
+    if a.save_as_open {
+        $px := 0
+        $py := 0
+        $pw := 0
+        $ph := 0
+        save_as_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
+        save_as_ensure_built(a, pw, ph)
+        ev := make_widget_ev(ui.EV_POINTER_MOVE, mx - px, my - py, 0, 0, 0)
+        _ := w_dispatch($&a.dlg_ui.save_as_ui.screen, &ev)
+        <<
+    }
+    if a.prefs_open && a.prefs_tab == 1 {
+        handle_prefs_editor_widget_move(a, mx, my)
+    }
+}

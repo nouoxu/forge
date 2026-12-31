@@ -93,6 +93,7 @@ pub struct ForgeApp {
     pub prefs_open bool
     pub prefs_tab int
     pub prefs_saved_flash bool
+    pub dlg_ui ForgeDialogHosts
     pub upd UpdateUiState
     pub skin_subtab int
     pub skin_group int
@@ -230,6 +231,7 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         prefs_open: false,
         prefs_tab: 0,
         prefs_saved_flash: false,
+        dlg_ui: forge_dialog_hosts_new(),
         upd: init_upd,
         skin_subtab: 0,
         skin_group: 0,

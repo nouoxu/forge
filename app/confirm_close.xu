@@ -314,95 +314,12 @@ fn confirm_dirty_names_summary(a &ForgeApp, max_bytes int) string {
     << out
 }
 
-pub fn render_confirm_close_modal(raster $&plat.SwRaster, fonts $&frend.FontContext, app &ForgeApp) {
-    $px := 0
-    $py := 0
-    $pw := 0
-    $ph := 0
-    confirm_close_modal_bounds(app.width, app.height, $&px, $&py, $&pw, $&ph)
-    th := &app.theme
-    bdr := fcore.effective_border_rgb(th)
-    cr := fcore.clamp_i(th.corner_radius, 4, 12)
-    ir := fcore.clamp_i(th.corner_radius, 3, 7)
-    loc := app.locale
-
-    raster.fill_rect_alpha(0, 0, app.width, app.height, 0x000000, fcore.sel_i(th.is_dark, 118, 62))
-    raster.fill_soft_shadow(px, py, pw, ph, cr, 16, fcore.sel_i(th.is_dark, 128, 60))
-    raster.fill_rounded_rect(px, py, pw, ph, cr, th.elevated_bg)
-    raster.draw_rounded_border(px, py, pw, ph, cr, bdr)
-
-    raster.fill_rounded_top_rect(px + 1, py + 1, pw - 2, 35, fcore.max_i(2, cr - 1), th.surface_bg)
-    raster.fill_rect(px + 1, py + 36, pw - 2, 1, bdr)
-    cl_hov := fcore.rect_contains(px + 7, py + 7, 22, 22, app.hover_x, app.hover_y)
-    draw_modal_close_box(raster, th, px + 7, py + 7, 5, cl_hov)
-    ttl := fi18n.tr(loc, "forge.unsaved_title")
-    _ := fonts.draw_ui_text_cy(raster, px + 38, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 36, py + 1, px + pw - 16, py + 36)
-
-    // Crisp vector warning emblem
-    icon_cx := px + 34
-    icon_cy := py + 73
-    warn_col := th.diag_warn_rgb
-    raster.fill_circle_alpha(icon_cx, icon_cy, 15, warn_col, 38)
-    raster.fill_circle(icon_cx, icon_cy, 11, warn_col)
-    ic_fg := fcore.contrast_fg_for(warn_col)
-    raster.fill_rect(icon_cx - 1, icon_cy - 6, 2, 8, ic_fg)
-    raster.fill_rect(icon_cx - 1, icon_cy + 4, 2, 2, ic_fg)
-
-    $msg := fi18n.tr(loc, "forge.unsaved_quit_msg")
-    $sub := fi18n.tr(loc, "forge.unsaved_count_pfx") + confirm_dirty_names_summary(app, 38)
-    if app.confirm_mode == 1 {
-        msg = fi18n.tr(loc, "forge.unsaved_tab_msg")
-        $tname := ""
-        if app.confirm_tab_idx >= 0 && app.confirm_tab_idx < app.panes.len {
-            tname = app.panes[app.confirm_tab_idx].doc.title + ""
-        }
-        sub = fcore.sel_s(tname.len > 0, tname + " · ", "") + fi18n.tr(loc, "forge.unsaved_sub")
-    }
-    _ := fonts.draw_ui_text_cy(raster, px + 60, py + 52, 22, 13.0, th.fg_rgb, 255, true, &msg, px + 58, py + 48, px + pw - 16, py + 78)
-    _ := fonts.draw_ui_text_cy(raster, px + 60, py + 76, 18, 11.0, th.muted_rgb, 235, false, &sub, px + 58, py + 74, px + pw - 16, py + 98)
-
-    // Action row: Don't Save (left) | Cancel (mid-right) | Save / Save All (far-right primary)
-    by := py + 114
-    ds_hov := fcore.rect_contains(px + 18, by, 92, 28, app.hover_x, app.hover_y)
-    ds_bg := fcore.sel_i(ds_hov, fcore.blend_rgb(th.diag_err_rgb, th.surface_bg, 56), th.surface_bg)
-    ds_bdr := fcore.sel_i(ds_hov, fcore.blend_rgb(th.diag_err_rgb, bdr, 128), bdr)
-    ds_fg := fcore.sel_i(ds_hov, th.diag_err_rgb, th.fg_rgb)
-    raster.fill_rounded_rect(px + 18, by, 92, 28, ir, ds_bg)
-    raster.draw_rounded_border(px + 18, by, 92, 28, ir, ds_bdr)
-    ds_lbl := fi18n.tr(loc, "forge.btn_dont_save")
-    dsw := fonts.ui_text_width_styled(11.0, ds_hov, &ds_lbl)
-    _ := fonts.draw_ui_text_cy(raster, px + 18 + (92 - dsw) / 2, by, 28, 11.0, ds_fg, 250, ds_hov, &ds_lbl, px + 20, by, px + 108, by + 28)
-
-    draw_tonal_btn(raster, fonts, th, px + pw - 202, by, 86, 28, ir, fi18n.tr(loc, "forge.btn_cancel"), true, app.hover_x, app.hover_y)
-    save_lbl := fcore.sel_s(app.confirm_mode == 2 && app.dirty_pane_count() > 1, fi18n.tr(loc, "forge.btn_save_all"), fi18n.tr(loc, "forge.save_as_btn"))
-    draw_primary_btn(raster, fonts, th, px + pw - 108, by, 90, 28, ir, save_lbl, true, app.hover_x, app.hover_y)
-
-    raster.fill_rect(px + 1, py + ph - 30, pw - 2, 1, bdr)
-    kh := fi18n.tr(loc, "forge.confirm_keys")
-    _ := fonts.draw_ui_text_cy(raster, px + 16, py + ph - 29, 28, 10.5, th.muted_rgb, 225, false, &kh, px + 12, py + ph - 29, px + pw - 12, py + ph - 1)
+pub fn render_confirm_close_modal(raster $&plat.SwRaster, fonts $&frend.FontContext, app $&ForgeApp) {
+    render_confirm_close_widget_modal(raster, fonts, app)
 }
 
 pub fn handle_confirm_close_click(a $&ForgeApp, mx int, my int) bool {
-    $px := 0
-    $py := 0
-    $pw := 0
-    $ph := 0
-    confirm_close_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
-    if !fcore.rect_contains(px, py, pw, ph, mx, my) || fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) {
-        a.confirm_cancel_action()
-        << true
-    }
-    by := py + 114
-    if my >= by && my <= by + 28 {
-        if mx >= px + 18 && mx < px + 110 {
-            a.confirm_discard_action()
-        } else if mx >= px + pw - 202 && mx < px + pw - 116 {
-            a.confirm_cancel_action()
-        } else if mx >= px + pw - 108 && mx < px + pw - 18 {
-            a.confirm_save_action()
-        }
-    }
-    << true
+    << handle_confirm_close_widget_click(a, mx, my)
 }
 
 pub fn handle_confirm_close_key(a $&ForgeApp, code int, mods int) bool {
@@ -418,17 +335,5 @@ pub fn handle_confirm_close_key(a $&ForgeApp, code int, mods int) bool {
 }
 
 pub fn confirm_close_cursor_shape(a &ForgeApp, mx int, my int) int {
-    $px := 0
-    $py := 0
-    $pw := 0
-    $ph := 0
-    confirm_close_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
-    by := py + 114
-    if fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) ||
-       fcore.rect_contains(px + 18, by, 92, 28, mx, my) ||
-       fcore.rect_contains(px + pw - 202, by, 86, 28, mx, my) ||
-       fcore.rect_contains(px + pw - 108, by, 90, 28, mx, my) {
-        << fcore.CUR_POINTER
-    }
-    << fcore.CUR_ARROW
+    << confirm_close_widget_cursor(a, mx, my)
 }

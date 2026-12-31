@@ -137,111 +137,12 @@ pub fn save_as_modal_bounds(win_w int, win_h int, out_x $&int, out_y $&int, out_
     *out_y = fcore.max_i(48, (win_h - ph) / 3)
 }
 
-pub fn render_save_as_modal(raster $&plat.SwRaster, fonts $&frend.FontContext, app &ForgeApp) {
-    $px := 0
-    $py := 0
-    $pw := 0
-    $ph := 0
-    save_as_modal_bounds(app.width, app.height, $&px, $&py, $&pw, $&ph)
-    th := &app.theme
-    bdr := fcore.effective_border_rgb(th)
-    cr := fcore.clamp_i(th.corner_radius, 4, 12)
-    ir := fcore.clamp_i(th.corner_radius, 3, 7)
-    loc := app.locale
-
-    raster.fill_rect_alpha(0, 0, app.width, app.height, 0x000000, fcore.sel_i(th.is_dark, 118, 62))
-    raster.fill_soft_shadow(px, py, pw, ph, cr, 16, fcore.sel_i(th.is_dark, 124, 58))
-    raster.fill_rounded_rect(px, py, pw, ph, cr, th.elevated_bg)
-    raster.draw_rounded_border(px, py, pw, ph, cr, bdr)
-
-    raster.fill_rounded_top_rect(px + 1, py + 1, pw - 2, 35, fcore.max_i(2, cr - 1), th.surface_bg)
-    raster.fill_rect(px + 1, py + 36, pw - 2, 1, bdr)
-    cl_hov := fcore.rect_contains(px + 7, py + 7, 22, 22, app.hover_x, app.hover_y)
-    draw_modal_close_box(raster, th, px + 7, py + 7, 5, cl_hov)
-    ttl := fi18n.tr(loc, "forge.save_as_title")
-    _ := fonts.draw_ui_text_cy(raster, px + 38, py + 1, 35, 12.0, th.fg_rgb, 255, true, &ttl, px + 36, py + 1, px + pw - 16, py + 36)
-
-    $dir_s := fcore.normalize_rel_path(&app.root_dir)
-    if dir_s.len == 0 || dir_s == "." {
-        dir_s = plat.platform_initial_cwd()
-    }
-    dir_disp := fcore.truncate_left_ellipsis(&dir_s, 54)
-    dl := fi18n.tr(loc, "forge.save_as_dir")
-    dx := fonts.draw_ui_text_cy(raster, px + 16, py + 46, 16, 10.5, th.muted_rgb, 225, false, &dl, px + 14, py + 44, px + pw - 16, py + 64)
-    _ := fonts.draw_mono_text_cy(raster, dx, py + 46, 16, 10.5, th.muted_rgb, 240, false, &dir_disp, dx, py + 44, px + pw - 16, py + 64)
-    draw_input_box(raster, fonts, th, px + 16, py + 68, pw - 32, 30, ir, &app.save_as_buf, fi18n.tr(loc, "forge.save_as_ph"), true, true)
-
-    el := fi18n.tr(loc, "forge.enc_lbl")
-    _ := fonts.draw_ui_text_cy(raster, px + 16, py + 110, 16, 10.5, th.muted_rgb, 245, true, &el, px + 14, py + 108, px + pw - 16, py + 128)
-    enc_r1 := ["UTF-8", "UTF-8 BOM", "UTF-16 LE", "UTF-16 BE"]
-    enc_r2 := ["GBK", "Win-1252", "Latin-1"]
-    r1_act := fcore.sel_i(app.save_as_enc <= 3, app.save_as_enc, -1)
-    r2_act := fcore.sel_i(app.save_as_enc >= 4, app.save_as_enc - 4, -1)
-    draw_seg_group(raster, fonts, th, px + 16, py + 132, pw - 32, 26, ir, &enc_r1, r1_act, app.hover_x, app.hover_y)
-    draw_seg_group(raster, fonts, th, px + 16, py + 162, pw - 32, 26, ir, &enc_r2, r2_act, app.hover_x, app.hover_y)
-
-    eoll := fi18n.tr(loc, "forge.eol_lbl")
-    _ := fonts.draw_ui_text_cy(raster, px + 16, py + 202, 28, 10.5, th.muted_rgb, 240, true, &eoll, px + 14, py + 200, px + 68, py + 232)
-    eols := ["LF", "CRLF"]
-    draw_seg_group(raster, fonts, th, px + 72, py + 203, 148, 26, ir, &eols, fcore.sel_i(app.save_as_crlf, 1, 0), app.hover_x, app.hover_y)
-
-    draw_tonal_btn(raster, fonts, th, px + pw - 196, py + 202, 86, 28, ir, fi18n.tr(loc, "forge.btn_cancel"), true, app.hover_x, app.hover_y)
-    can_save := strings.trim_space(&app.save_as_buf).len > 0
-    draw_primary_btn(raster, fonts, th, px + pw - 102, py + 202, 86, 28, ir, fi18n.tr(loc, "forge.save_as_btn"), can_save, app.hover_x, app.hover_y)
-
-    raster.fill_rect(px + 1, py + 244, pw - 2, 1, bdr)
-    kh := fi18n.tr(loc, "forge.save_as_keys")
-    _ := fonts.draw_ui_text_cy(raster, px + 16, py + 245, 32, 10.5, th.muted_rgb, 225, false, &kh, px + 12, py + 245, px + pw - 12, py + ph - 1)
+pub fn render_save_as_modal(raster $&plat.SwRaster, fonts $&frend.FontContext, app $&ForgeApp) {
+    render_save_as_widget_modal(raster, fonts, app)
 }
 
 pub fn handle_save_as_click(a $&ForgeApp, mx int, my int) bool {
-    $px := 0
-    $py := 0
-    $pw := 0
-    $ph := 0
-    save_as_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
-    if !fcore.rect_contains(px, py, pw, ph, mx, my) {
-        a.save_as_open = false
-        a.on_save_as_cancelled()
-        a.needs_full_redraw = true
-        << true
-    }
-    if fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) {
-        a.save_as_open = false
-        a.on_save_as_cancelled()
-        a.needs_full_redraw = true
-        << true
-    }
-    if my >= py + 132 && my <= py + 158 && mx >= px + 16 && mx < px + pw - 16 {
-        idx := seg_group_hit(mx, px + 16, pw - 32, 4)
-        if idx >= 0 { a.save_as_enc = idx }
-        a.needs_full_redraw = true
-        << true
-    }
-    if my >= py + 162 && my <= py + 188 && mx >= px + 16 && mx < px + pw - 16 {
-        idx := seg_group_hit(mx, px + 16, pw - 32, 3)
-        if idx >= 0 { a.save_as_enc = 4 + idx }
-        a.needs_full_redraw = true
-        << true
-    }
-    if my >= py + 203 && my <= py + 229 && mx >= px + 72 && mx < px + 220 {
-        idx := seg_group_hit(mx, px + 72, 148, 2)
-        if idx >= 0 { a.save_as_crlf = idx == 1 }
-        a.needs_full_redraw = true
-        << true
-    }
-    if my >= py + 202 && my <= py + 230 {
-        if mx >= px + pw - 196 && mx < px + pw - 110 {
-            a.save_as_open = false
-            a.on_save_as_cancelled()
-            a.needs_full_redraw = true
-        } else if mx >= px + pw - 102 && mx < px + pw - 16 {
-            buf_copy := a.save_as_buf + ""
-            _ := a.save_active_as(&buf_copy, a.save_as_enc, a.save_as_crlf)
-        }
-        << true
-    }
-    << true
+    << handle_save_as_widget_click(a, mx, my)
 }
 
 pub fn handle_save_as_text(a $&ForgeApp, text &string) bool {

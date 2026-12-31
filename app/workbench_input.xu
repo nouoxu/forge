@@ -468,6 +468,7 @@ pub fn (a $&ForgeApp) handle_pointer_move(mx int, my int, fonts &frend.FontConte
     prev_hy := a.hover_y
     a.hover_x = mx
     a.hover_y = my
+    handle_dialog_widget_move(a, mx, my)
     if a.ctx_menu.open { << handle_context_menu_move(a, mx, my) }
     if a.prefs_open && a.skin_drag_target >= 0 {
         << handle_skin_studio_move(a, mx)
@@ -673,18 +674,7 @@ pub fn (a &ForgeApp) hover_cursor_shape(mx int, my int) int {
     if a.confirm_mode != 0 { << confirm_close_cursor_shape(a, mx, my) }
     if a.ctx_menu.open { << context_menu_cursor_shape(a, mx, my) }
     if a.ws_modal.open { << workspace_modal_cursor_shape(a, mx, my) }
-    if a.save_as_open {
-        $sx := 0
-        $sy := 0
-        $sw := 0
-        $sh := 0
-        save_as_modal_bounds(a.width, a.height, $&sx, $&sy, $&sw, $&sh)
-        if fcore.rect_contains(sx + 16, sy + 68, sw - 32, 30, mx, my) { << fcore.CUR_TEXT }
-        if fcore.rect_contains(sx + 16, sy + 132, sw - 32, 98, mx, my) || fcore.rect_contains(sx + 7, sy + 7, 22, 22, mx, my) {
-            << fcore.CUR_POINTER
-        }
-        << fcore.CUR_ARROW
-    }
+    if a.save_as_open { << save_as_cursor_shape(a, mx, my) }
     if a.palette_open || a.quick_open {
         $px := 0
         $py := 0
