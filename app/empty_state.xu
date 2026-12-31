@@ -9,10 +9,9 @@ pub fn empty_workspace_btn_rect(a &ForgeApp, idx int, out_x $&int, out_y $&int, 
     if idx < 0 || idx >= 3 { << false }
     top_h := a.chrome_top_height()
     bot_h := a.chrome_bottom_height()
-    out_pnl_h := a.effective_output_h()
     ed_x := a.editor_origin_x()
     ed_w := a.editor_area_w()
-    ed_h := fcore.max_i(120, a.height - top_h - bot_h - out_pnl_h)
+    ed_h := fcore.max_i(120, a.height - top_h - bot_h)
     show_keys := ed_h >= 340
     block_h := fcore.sel_i(show_keys, 274, 152)
     y0 := top_h + fcore.max_i(24, (ed_h - block_h) / 2 - 12)
@@ -131,10 +130,9 @@ pub fn handle_empty_workspace_click(a $&ForgeApp, mx int, my int) bool {
     }
     top_h := a.chrome_top_height()
     bot_h := a.chrome_bottom_height()
-    out_h := a.effective_output_h()
     ed_x := a.editor_origin_x()
     ed_w := a.editor_area_w()
-    ed_h := fcore.max_i(120, a.height - top_h - bot_h - out_h)
+    ed_h := fcore.max_i(120, a.height - top_h - bot_h)
     if fcore.rect_contains(ed_x, top_h, ed_w, ed_h, mx, my) {
         if a.tick_count - a.last_title_click_tick <= 35 {
             a.new_xu_file()

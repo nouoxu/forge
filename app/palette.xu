@@ -19,9 +19,6 @@ pub fn palette_all_actions() []PaletteAction {
         PaletteAction{id: "save_as", label: "Save As...", hint: plat.platform_shortcut("Shift+S")},
         PaletteAction{id: "close_tab", label: "Close Active Tab", hint: plat.platform_shortcut("W")},
         PaletteAction{id: "format", label: "Format Document Indentation", hint: plat.platform_shortcut("Shift+F")},
-        PaletteAction{id: "check", label: "Check Active File (xu check)", hint: plat.platform_shortcut("Shift+B")},
-        PaletteAction{id: "run", label: "Run Active File (xu run)", hint: plat.platform_shortcut("R")},
-        PaletteAction{id: "build", label: "Build Active File (xu build)", hint: "Build"},
         PaletteAction{id: "find", label: "Find in File", hint: plat.platform_shortcut("F")},
         PaletteAction{id: "replace", label: "Find & Replace in File", hint: plat.platform_shortcut("H")},
         PaletteAction{id: "goto_line", label: "Go to Line...", hint: plat.platform_shortcut("G")},
@@ -55,7 +52,6 @@ pub fn palette_all_actions() []PaletteAction {
         PaletteAction{id: "rollback_update", label: "Rollback Previous Update Backup", hint: "Update"},
         PaletteAction{id: "open_config", label: "Edit User Configuration (config.xun)", hint: "Config"},
         PaletteAction{id: "toggle_sidebar", label: "Toggle File Explorer Sidebar", hint: plat.platform_shortcut("B")},
-        PaletteAction{id: "toggle_output", label: "Toggle Output / Problems Panel", hint: plat.platform_shortcut("J")},
         PaletteAction{id: "split:right", label: "Split Editor Right", hint: plat.platform_shortcut("\\")},
         PaletteAction{id: "split:down", label: "Split Editor Down", hint: plat.platform_shortcut("Shift+\\")},
         PaletteAction{id: "split:close_group", label: "Close Active Editor Group", hint: "Split"},
@@ -235,9 +231,6 @@ pub fn execute_palette_action(a $&ForgeApp, act_id &string) {
     else if *act_id == "save_as" { a.open_save_as_modal() }
     else if *act_id == "close_tab" { a.close_tab(a.active_pane_index()) }
     else if *act_id == "format" { a.format_active() }
-    else if *act_id == "check" { a.run_tool("check") }
-    else if *act_id == "run" { a.run_tool("run") }
-    else if *act_id == "build" { a.run_tool("build") }
     else if *act_id == "find" {
         a.find_open = true
         a.replace_open = false
@@ -315,8 +308,6 @@ pub fn execute_palette_action(a $&ForgeApp, act_id &string) {
     } else if *act_id == "toggle_sidebar" {
         a.sidebar_open = !a.sidebar_open
         a.cfg.show_sidebar = a.sidebar_open
-    } else if *act_id == "toggle_output" {
-        a.out_open = !a.out_open
     } else if *act_id == "toggle_split" {
         a.toggle_split()
     } else if *act_id == "split:right" {

@@ -11,7 +11,7 @@ fedit #forge/editor
 pub fn toolbar_zone_bounds(win_w int, zone int, out_x $&int, out_w $&int) {
     if zone == 0 {
         *out_x = win_w - TOOLBAR_RIGHT_W
-        *out_w = 64
+        *out_w = 34
         <<
     }
     if zone == 1 {
@@ -26,16 +26,16 @@ pub fn toolbar_zone_bounds(win_w int, zone int, out_x $&int, out_w $&int) {
 pub fn toolbar_btn_x(win_w int, bi int) int {
     $zx := 0
     $zw := 0
-    if bi <= 1 {
+    if bi == 0 {
         toolbar_zone_bounds(win_w, 0, $&zx, $&zw)
-        << zx + 3 + bi * 30
+        << zx + 3
     }
-    if bi <= 4 {
+    if bi <= 3 {
         toolbar_zone_bounds(win_w, 1, $&zx, $&zw)
-        << zx + 3 + (bi - 2) * 30
+        << zx + 3 + (bi - 1) * 30
     }
     toolbar_zone_bounds(win_w, 2, $&zx, $&zw)
-    << zx + 3 + (bi - 5) * 30
+    << zx + 3 + (bi - 4) * 30
 }
 
 // mask bits: 1=TL, 2=TR, 4=BR, 8=BL
@@ -266,7 +266,7 @@ fn render_toolbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
     inner_r := fcore.max_i(2, tray_r - 2)
     tray_bg := fcore.blend_rgb(th.canvas_bg, th.surface_bg, 125)
 
-    // Partitioned Functional Capsule Trays: [Save|Run] [Find|Split|Explorer] [Palette|Settings]
+    // Partitioned Functional Capsule Trays: [Save] [Find|Split|Explorer] [Palette|Settings]
     for zi in 0:3 {
         $zx := 0
         $zw := 0
@@ -277,16 +277,16 @@ fn render_toolbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
 
     is_dirty := pi >= 0 && a.panes[pi].doc.dirty
     btn_active := [
-        false, false,
+        false,
         a.find_open, a.is_split(), a.sidebar_open,
         a.palette_open, a.prefs_open
     ]
-    $btn_hov := [false, false, false, false, false, false, false]
+    $btn_hov := [false, false, false, false, false, false]
     for bi in 0:TOOLBAR_BTN_COUNT {
         bx := toolbar_btn_x(a.width, bi)
         btn_hov[bi] = fcore.rect_contains(bx, TOOLBAR_BTN_Y, TOOLBAR_BTN_W, TOOLBAR_BTN_H, a.hover_x, a.hover_y)
     }
-    div_pairs := [2, 3, 5]
+    div_pairs := [1, 2, 4]
     for di in 0:div_pairs.len {
         bi := div_pairs[di]
         if !btn_active[bi] && !btn_active[bi + 1] && !btn_hov[bi] && !btn_hov[bi + 1] {
@@ -302,14 +302,7 @@ fn render_toolbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
         $draw_bdr := false
         $bdr_c := bdr
 
-        if bi == 1 {
-            if pi < 0 {
-                fg = fcore.blend_rgb(th.muted_rgb, tray_bg, 120)
-            } else {
-                bg = fcore.sel_i(hov, fcore.blend_rgb(th.fg_rgb, th.accent_rgb, 34), th.accent_rgb)
-                fg = fcore.contrast_fg_for(bg)
-            }
-        } else if bi == 0 && is_dirty {
+        if bi == 0 && is_dirty {
             bg = fcore.blend_rgb(th.diag_ok_rgb, tray_bg, fcore.sel_i(hov, 88, 56))
             fg = th.diag_ok_rgb
             draw_bdr = true
@@ -319,7 +312,7 @@ fn render_toolbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
             fg = th.fg_rgb
             draw_bdr = true
             bdr_c = fcore.blend_rgb(th.accent_rgb, bdr, 120)
-        } else if pi < 0 && (bi == 0 || bi == 2 || bi == 3) {
+        } else if pi < 0 && (bi == 0 || bi == 1 || bi == 2) {
             fg = fcore.blend_rgb(th.muted_rgb, tray_bg, 120)
         } else if hov {
             bg = fcore.blend_rgb(th.fg_rgb, tray_bg, 26)
@@ -328,28 +321,21 @@ fn render_toolbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
 
         if bg != tray_bg {
             raster.fill_rounded_rect(bx, TOOLBAR_BTN_Y, TOOLBAR_BTN_W, TOOLBAR_BTN_H, inner_r, bg)
-            if bi == 1 && TOOLBAR_BTN_W > inner_r * 2 + 2 {
-                raster.fill_rect_alpha(bx + inner_r, TOOLBAR_BTN_Y + 1, TOOLBAR_BTN_W - inner_r * 2, 1, 0xFFFFFF, 34)
-            }
         }
         if draw_bdr {
             raster.draw_rounded_border(bx, TOOLBAR_BTN_Y, TOOLBAR_BTN_W, TOOLBAR_BTN_H, inner_r, bdr_c)
         }
 
-        if bi == 3 {
+        if bi == 2 {
             raster.draw_vec_split(bx + 8, TOOLBAR_BTN_Y + 7, fg)
-        } else if bi == 4 {
+        } else if bi == 3 {
             raster.draw_vec_sidebar(bx + 8, TOOLBAR_BTN_Y + 7, fg, a.sidebar_open)
         } else {
             $cp := frend.XI_SAVE
-            $nudge := 0
-            if bi == 1 {
-                cp = frend.XI_RUN
-                nudge = 1
-            } else if bi == 2 { cp = frend.XI_FIND }
-            else if bi == 5 { cp = frend.XI_TERMINAL }
-            else if bi == 6 { cp = frend.XI_SETTINGS }
-            fonts.draw_icon_centered(raster, bx, TOOLBAR_BTN_Y, TOOLBAR_BTN_W, TOOLBAR_BTN_H, 12.5, fg, 255, cp, nudge)
+            if bi == 1 { cp = frend.XI_FIND }
+            else if bi == 4 { cp = frend.XI_TERMINAL }
+            else if bi == 5 { cp = frend.XI_SETTINGS }
+            fonts.draw_icon_centered(raster, bx, TOOLBAR_BTN_Y, TOOLBAR_BTN_W, TOOLBAR_BTN_H, 12.5, fg, 255, cp, 0)
         }
     }
 }
@@ -484,16 +470,11 @@ fn render_statusbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeA
 
     $tip := ""
     $tip_ax := 0
-    diag_hov := draw_sb_pill_bg(raster, th, lay.diag, sb_y, a.hover_x, a.hover_y)
-    if diag_hov {
-        tip = fi18n.tr(a.locale, "forge.sb_hint_diag")
-        tip_ax = lay.diag.x + lay.diag.w / 2
-    }
     d_rgb := fcore.sel_i(pane.diag_ok, th.diag_ok_rgb, th.diag_err_rgb)
     raster.fill_circle_alpha(lay.diag.x + 9, sb_y + 14, 5, d_rgb, 45)
     raster.fill_circle(lay.diag.x + 9, sb_y + 14, 3, d_rgb)
     left_s := pane.diag_summary + ""
-    left_fg := fcore.sel_i(!pane.diag_ok, th.diag_err_rgb, fcore.sel_i(diag_hov, th.fg_rgb, th.muted_rgb))
+    left_fg := fcore.sel_i(!pane.diag_ok, th.diag_err_rgb, th.muted_rgb)
     _ := fonts.draw_ui_text_cy(raster, lay.diag.x + 21, sb_y + 1, fcore.STATUSBAR_H - 1, 11.0, left_fg, 245, !pane.diag_ok, &left_s, lay.diag.x + 19, sb_y + 1, lay.diag.x + lay.diag.w - 4, a.height)
 
     div_c := fcore.blend_rgb(bdr, th.elevated_bg, 150)

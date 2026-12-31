@@ -196,7 +196,7 @@ fn main() {
     def_cfg := fcore.config_default()
     s.check(!def_cfg.show_sidebar && def_cfg.tab_bar_mode == fcore.TABBAR_AUTO, "default config hides sidebar and auto-hides single tab bar")
     $def_app := fapp.app_new(1280, 800, def_cfg, ".")
-    s.check(def_app.panes.len == 0 && def_app.groups.len == 0 && def_app.active_pane_index() == -1 && !def_app.sidebar_open && !def_app.split_open && !def_app.out_open && !def_app.prefs_open && !def_app.is_tabbar_visible(), "fresh launch allows 0 open tabs with clean empty workspace")
+    s.check(def_app.panes.len == 0 && def_app.groups.len == 0 && def_app.active_pane_index() == -1 && !def_app.sidebar_open && !def_app.split_open && !def_app.prefs_open && !def_app.is_tabbar_visible(), "fresh launch allows 0 open tabs with clean empty workspace")
     def_app.render($&raster, $&fonts)
     h_empty := raster.pixel_sample_hash()
     $eb0x := 0
@@ -232,9 +232,9 @@ fn main() {
     $zb_ok := true
     for bi in 0:fapp.TOOLBAR_BTN_COUNT {
         bx := fapp.toolbar_btn_x(1280, bi)
-        if bi <= 1 {
+        if bi == 0 {
             if bx < z0x || bx + fapp.TOOLBAR_BTN_W > z0x + z0w { zb_ok = false }
-        } else if bi <= 4 {
+        } else if bi <= 3 {
             if bx < z1x || bx + fapp.TOOLBAR_BTN_W > z1x + z1w { zb_ok = false }
         } else {
             if bx < z2x || bx + fapp.TOOLBAR_BTN_W > z2x + z2w { zb_ok = false }

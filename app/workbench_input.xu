@@ -181,18 +181,9 @@ pub fn (a $&ForgeApp) handle_key_down(code int, mods int, fonts &frend.FontConte
             }
             << true
         }
-        if (code == 98 || code == 66) && has_shift {
-            a.run_tool("check")
-            << true
-        }
         if code == 98 || code == 66 {
             a.sidebar_open = !a.sidebar_open
             a.cfg.show_sidebar = a.sidebar_open
-            a.needs_full_redraw = true
-            << true
-        }
-        if code == 106 || code == 74 {
-            a.out_open = !a.out_open
             a.needs_full_redraw = true
             << true
         }
@@ -206,10 +197,6 @@ pub fn (a $&ForgeApp) handle_key_down(code int, mods int, fonts &frend.FontConte
         }
         if has_alt && code == fcore.KEY_RIGHT {
             a.focus_group_delta(1)
-            << true
-        }
-        if code == 114 || code == 82 {
-            a.run_tool("run")
             << true
         }
         if code == 61 || code == 43 {
@@ -306,19 +293,18 @@ pub fn (a $&ForgeApp) handle_pointer_down(mx int, my int, mods int, fonts $&fren
                 bx := toolbar_btn_x(a.width, bi)
                 if mx >= bx && mx < bx + TOOLBAR_BTN_W {
                     if bi == 0 { a.save_active() }
-                    else if bi == 1 { a.run_tool("run") }
-                    else if bi == 2 {
+                    else if bi == 1 {
                         if a.find_open && !a.replace_open { a.find_open = false }
                         else { a.open_find_bar(false) }
-                    } else if bi == 3 {
+                    } else if bi == 2 {
                         _ := a.split_active_group((mods & fcore.MOD_ALT) == 0)
-                    } else if bi == 4 {
+                    } else if bi == 3 {
                         a.sidebar_open = !a.sidebar_open
                         a.cfg.show_sidebar = a.sidebar_open
-                    } else if bi == 5 {
+                    } else if bi == 4 {
                         if a.palette_open { a.palette_open = false }
                         else { a.open_palette_with_query("") }
-                    } else if bi == 6 {
+                    } else if bi == 5 {
                         if a.prefs_open { a.close_studio_drawer() }
                         else { a.toggle_studio_tab(1) }
                     }
@@ -346,7 +332,6 @@ pub fn (a $&ForgeApp) handle_pointer_down(mx int, my int, mods int, fonts $&fren
     ed_w := a.editor_area_w()
     sb_top := a.chrome_title_height()
     statusbar_h := a.statusbar_height()
-    out_h := a.effective_output_h()
 
     if a.is_tabbar_visible() && a.cfg.chrome_style != fcore.CHROME_COMPACT {
         if handle_forge_tab_strip_down(a, mx, my, fonts, false) { << true }
@@ -386,36 +371,6 @@ pub fn (a $&ForgeApp) handle_pointer_down(mx int, my int, mods int, fonts $&fren
                 }
                 << true
             }
-        }
-    }
-
-    if out_h > 0 && mx >= ed_x && mx < ed_x + ed_w {
-        oy := a.height - bot_h - out_h
-        if my >= oy - 4 && my <= oy + 4 {
-            a.drag_kind = 3
-            << true
-        }
-        if my >= oy && my < a.height - bot_h {
-            if my <= oy + OUT_HDR_H {
-                if mx >= ed_x + ed_w - 34 { a.out_open = false }
-                else if mx >= ed_x + 90 && mx <= ed_x + 220 { a.out_tab = 1 }
-                else { a.out_tab = 0 }
-                a.needs_full_redraw = true
-                << true
-            }
-            if a.out_tab == 1 {
-                pi := a.active_pane_index()
-                if pi >= 0 {
-                    di := (my - (oy + OUT_ROW_Y)) / OUT_ROW_H
-                    if di >= 0 && di < a.panes[pi].diags.len {
-                        d := a.panes[pi].diags[di]
-                        a.panes[pi].jump_to_line_col(d.line, d.col, &a.cfg, fonts)
-                        a.needs_full_redraw = true
-                        << true
-                    }
-                }
-            }
-            << true
         }
     }
 
@@ -506,12 +461,6 @@ pub fn (a $&ForgeApp) handle_pointer_move(mx int, my int, fonts &frend.FontConte
         }
         << false
     }
-    if a.drag_kind == 3 {
-        bot_h := a.chrome_bottom_height()
-        a.out_h = fcore.clamp_i(a.height - bot_h - my, 110, fcore.max_i(110, a.height / 2))
-        a.needs_full_redraw = true
-        << true
-    }
     $move_pi := -1
     for i in 0:a.panes.len {
         if a.panes[i].drag_mode != 0 {
@@ -547,12 +496,10 @@ pub fn (a $&ForgeApp) handle_pointer_move(mx int, my int, fonts &frend.FontConte
     }
     sb_w := a.effective_sidebar_w()
     sb_x := a.sidebar_origin_x()
-    out_h := a.effective_output_h()
     bot_h := a.chrome_bottom_height()
     if a.confirm_mode != 0 || a.ws_modal.open || a.save_as_open || a.palette_open || a.quick_open || a.prefs_open ||
        my <= fcore.TITLEBAR_H + fcore.TABBAR_H || prev_hy <= fcore.TITLEBAR_H + fcore.TABBAR_H ||
        (sb_w > 0 && mx >= sb_x && mx < sb_x + sb_w) ||
-       (out_h > 0 && my >= a.height - bot_h - out_h - 4) ||
        (bot_h > 0 && my >= a.height - bot_h) ||
        ((a.find_open || a.goto_open) && my <= a.chrome_top_height() + 92) {
         a.needs_full_redraw = true
@@ -639,15 +586,6 @@ pub fn (a $&ForgeApp) handle_wheel(mx int, my int, delta_y int) bool {
         a.needs_full_redraw = true
         << true
     }
-    out_h := a.effective_output_h()
-    bot_h := a.chrome_bottom_height()
-    ed_x := a.editor_origin_x()
-    ed_w := a.editor_area_w()
-    if out_h > 0 && my >= a.height - bot_h - out_h && my < a.height - bot_h && mx >= ed_x && mx < ed_x + ed_w {
-        a.out_scroll = fcore.clamp_i(a.out_scroll - delta_y, 0, fcore.max_i(0, a.out_lines.len - 1))
-        a.needs_full_redraw = true
-        << true
-    }
     $pi := a.pane_at_canvas_pos(mx, my)
     if pi < 0 { pi = a.active_pane_index() }
     dy := fcore.sel_i(plat.platform_is_xuos(), delta_y * 3, delta_y)
@@ -723,7 +661,6 @@ pub fn (a &ForgeApp) hover_cursor_shape(mx int, my int) int {
     sb_x := a.sidebar_origin_x()
     ed_x := a.editor_origin_x()
     ed_w := a.editor_area_w()
-    out_h := a.effective_output_h()
     statusbar_h := a.statusbar_height()
     if a.is_tabbar_visible() && a.cfg.chrome_style != fcore.CHROME_COMPACT {
         tb_y := fcore.sel_i(a.cfg.tab_bar_mode == fcore.TABBAR_BOTTOM, a.height - statusbar_h - fcore.TABBAR_H, fcore.TITLEBAR_H)
@@ -738,12 +675,6 @@ pub fn (a &ForgeApp) hover_cursor_shape(mx int, my int) int {
             << fcore.CUR_POINTER
         }
         << fcore.CUR_ARROW
-    }
-    if out_h > 0 && mx >= ed_x && mx < ed_x + ed_w {
-        oy := a.height - bot_h - out_h
-        if my >= oy - 4 && my <= oy + 4 { << fcore.CUR_NS_RESIZE }
-        if my > oy && my <= oy + OUT_HDR_H { << fcore.CUR_POINTER }
-        if my > oy + OUT_HDR_H && my < a.height - bot_h { << fcore.CUR_ARROW }
     }
     if a.cfg.show_statusbar && a.cfg.chrome_style != fcore.CHROME_ZEN && my >= a.height - fcore.STATUSBAR_H {
         << fcore.CUR_POINTER
@@ -762,7 +693,7 @@ pub fn (a &ForgeApp) hover_cursor_shape(mx int, my int) int {
             }
         }
     }
-    if my >= top_h && my < a.height - bot_h - out_h && mx >= ed_x && mx < ed_x + ed_w {
+    if my >= top_h && my < a.height - bot_h && mx >= ed_x && mx < ed_x + ed_w {
         if a.panes.len == 0 { << empty_workspace_cursor_shape(a, mx, my) }
         $pi := a.pane_at_canvas_pos(mx, my)
         if pi < 0 { pi = a.active_pane_index() }

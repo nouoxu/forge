@@ -3,7 +3,6 @@
 fcore #forge/core
 fi18n #forge/i18n
 plat #forge/platform
-ftools #forge/tools
 frend #forge/render
 
 pub fn find_bar_origin(a &ForgeApp, out_bx $&int, out_by $&int, out_bw $&int) {
@@ -119,65 +118,6 @@ fn render_sidebar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
     }
 }
 
-fn render_output_panel(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp, out_x int, out_y int, out_w int, out_h int) {
-    th := &a.theme
-    bdr := fcore.effective_border_rgb(th)
-    raster.fill_rect(out_x, out_y, out_w, out_h, th.surface_bg)
-    raster.fill_rect(out_x, out_y, out_w, OUT_HDR_H, th.elevated_bg)
-    raster.fill_rect(out_x, out_y, out_w, 1, bdr)
-    raster.fill_rect(out_x, out_y + OUT_HDR_H, out_w, 1, bdr)
-
-    pi := a.active_pane_index()
-    t0 := fi18n.tr(a.locale, "forge.out_tab_output")
-    $p_cnt := 0
-    if pi >= 0 { p_cnt = a.panes[pi].diags.len }
-    t1 := fi18n.tr(a.locale, "forge.out_tab_problems") + " (" + str(p_cnt) + ")"
-    if a.out_tab != 0 && fcore.rect_contains(out_x + 8, out_y + 5, 76, 22, a.hover_x, a.hover_y) {
-        raster.fill_rounded_rect(out_x + 8, out_y + 5, 76, 22, 4, fcore.blend_rgb(th.fg_rgb, th.elevated_bg, 22))
-    }
-    if a.out_tab != 1 && fcore.rect_contains(out_x + 88, out_y + 5, 124, 22, a.hover_x, a.hover_y) {
-        raster.fill_rounded_rect(out_x + 88, out_y + 5, 124, 22, 4, fcore.blend_rgb(th.fg_rgb, th.elevated_bg, 22))
-    }
-    t0_w := fonts.ui_text_width_styled(11.5, a.out_tab == 0, &t0)
-    t1_w := fonts.ui_text_width_styled(11.5, a.out_tab == 1, &t1)
-    _ := fonts.draw_ui_text_cy(raster, out_x + 14, out_y, OUT_HDR_H, 11.5, fcore.sel_i(a.out_tab == 0, th.fg_rgb, th.muted_rgb), 255, a.out_tab == 0, &t0, out_x, out_y, out_x + 90, out_y + OUT_HDR_H)
-    _ := fonts.draw_ui_text_cy(raster, out_x + 96, out_y, OUT_HDR_H, 11.5, fcore.sel_i(a.out_tab == 1, th.fg_rgb, th.muted_rgb), 255, a.out_tab == 1, &t1, out_x + 90, out_y, out_x + 240, out_y + OUT_HDR_H)
-    if a.out_tab == 0 { raster.fill_rounded_rect(out_x + 14, out_y + OUT_HDR_H - 2, fcore.max_i(28, t0_w), 2, 1, th.accent_rgb) }
-    else { raster.fill_rounded_rect(out_x + 96, out_y + OUT_HDR_H - 2, fcore.max_i(36, t1_w), 2, 1, th.accent_rgb) }
-
-    oc_hov := fcore.rect_contains(out_x + out_w - 28, out_y + 6, 20, 20, a.hover_x, a.hover_y)
-    if oc_hov { raster.fill_rounded_rect(out_x + out_w - 28, out_y + 6, 20, 20, 4, fcore.blend_rgb(th.fg_rgb, th.elevated_bg, 24)) }
-    raster.draw_vec_close(out_x + out_w - 18, out_y + OUT_HDR_H / 2, 4, fcore.sel_i(oc_hov, th.fg_rgb, th.muted_rgb))
-
-    line_h := OUT_ROW_H
-    max_vis := fcore.max_i(1, (out_h - (OUT_ROW_Y - 2)) / line_h)
-    if a.out_tab == 1 && pi >= 0 {
-        d_len := a.panes[pi].diags.len
-        if d_len == 0 {
-            msg := fi18n.tr(a.locale, "forge.no_problems")
-            _ := fonts.draw_ui_text_cy(raster, out_x + 16, out_y + OUT_ROW_Y, line_h, 12.0, th.diag_ok_rgb, 235, false, &msg, out_x + 8, out_y + OUT_HDR_H + 1, out_x + out_w - 8, out_y + out_h)
-        }
-        $i := 0
-        while i < max_vis && i < d_len {
-            d := &a.panes[pi].diags[i]
-            dcol := fcore.sel_i(d.severity >= ftools.DIAG_ERROR, th.diag_err_rgb, th.diag_warn_rgb)
-            line_s := "Ln " + str(d.line) + ":" + str(d.col) + "  " + d.message
-            _ := fonts.draw_mono_text_cy(raster, out_x + 16, out_y + OUT_ROW_Y + i * line_h, line_h, 12.0, dcol, 250, false, &line_s, out_x + 8, out_y + OUT_HDR_H + 1, out_x + out_w - 8, out_y + out_h)
-            i += 1
-        }
-    } else {
-        $i := 0
-        while i < max_vis && a.out_scroll + i < a.out_lines.len {
-            ol := a.out_lines[a.out_scroll + i]
-            $ocol := th.fg_rgb
-            if fcore.index_of(&ol, "error", 0) >= 0 || fcore.index_of(&ol, "Error", 0) >= 0 { ocol = th.diag_err_rgb }
-            else if fcore.index_of(&ol, "OK", 0) >= 0 || ol == "exit=0" { ocol = th.diag_ok_rgb }
-            _ := fonts.draw_mono_text_cy(raster, out_x + 16, out_y + OUT_ROW_Y + i * line_h, line_h, 12.0, ocol, 245, false, &ol, out_x + 8, out_y + OUT_HDR_H + 1, out_x + out_w - 8, out_y + out_h)
-            i += 1
-        }
-    }
-}
-
 fn draw_find_chip(raster $&plat.SwRaster, fonts $&frend.FontContext, th &fcore.EditorTheme, x int, y int, w int, h int, rad int, active bool, label string, hx int, hy int) {
     bdr_base := fcore.effective_border_rgb(th)
     hov := fcore.rect_contains(x, y, w, h, hx, hy)
@@ -273,7 +213,6 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
     sb_x := a.sidebar_origin_x()
     ed_x := a.editor_origin_x()
     ed_w := a.editor_area_w()
-    out_h := a.effective_output_h()
     sb_top := a.chrome_title_height()
     statusbar_h := a.statusbar_height()
     sb_h := fcore.max_i(120, a.height - sb_top - statusbar_h)
@@ -296,7 +235,7 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
     }
 
     if a.panes.len == 0 {
-        ed_h_emp := fcore.max_i(120, a.height - top_h - bot_h - out_h)
+        ed_h_emp := fcore.max_i(120, a.height - top_h - bot_h)
         render_empty_workspace(raster, fonts, a, ed_x, top_h, ed_w, ed_h_emp)
     } else if a.is_split() {
         compute_group_tab_hit_boxes(a, fonts)
@@ -322,10 +261,6 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
     } else {
         act_i := a.active_pane_index()
         if act_i >= 0 { a.panes[act_i].render(raster, fonts, &th_snap, &a.cfg, a.cursor_phase_on, &a.bg_img) }
-    }
-
-    if out_h > 0 {
-        render_output_panel(raster, fonts, a, ed_x, a.height - bot_h - out_h, ed_w, out_h)
     }
 
     render_find_or_goto(raster, fonts, a)
@@ -363,7 +298,6 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
         if a.hover_y >= TOOLBAR_BTN_Y && a.hover_y < TOOLBAR_BTN_Y + TOOLBAR_BTN_H {
             tips := [
                 fi18n.tr(a.locale, "forge.btn_save") + " (" + plat.platform_shortcut("S") + ")",
-                fi18n.tr(a.locale, "forge.btn_run") + " (" + plat.platform_shortcut("R") + ")",
                 fi18n.tr(a.locale, "forge.btn_find") + " (" + plat.platform_shortcut("F") + ")",
                 fi18n.tr(a.locale, "forge.split_right_tip") + " (" + plat.platform_shortcut("\\") + ")",
                 fi18n.tr(a.locale, "forge.btn_sidebar") + " (" + plat.platform_shortcut("B") + ")",

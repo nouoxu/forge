@@ -2,7 +2,7 @@
 
 #strings
 
-pub const FORGE_VERSION = "0.3.5"
+pub const FORGE_VERSION = "0.3.6"
 pub const FORGE_BUNDLE_ID = "org.xulang.forge"
 pub const FORGE_NAME = "Forge"
 pub const FORGE_NAME_ZH = "天工"
@@ -13,7 +13,6 @@ pub const TITLEBAR_H = 44
 pub const TABBAR_H = 34
 pub const STATUSBAR_H = 28
 pub const SIDEBAR_DEF_W = 240
-pub const OUTPUT_DEF_H = 180
 
 pub const MOD_SHIFT = 1
 pub const MOD_CTRL = 2

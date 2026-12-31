@@ -195,16 +195,11 @@ fn main() {
     // Clickable statusbar (all 5 non-overlapping segments)
     app.cfg.chrome_style = fcore.CHROME_FULL
     app.cfg.show_statusbar = true
-    app.out_open = false
     app.goto_open = false
     app.palette_open = false
     lay := fapp.compute_statusbar_layout($&fonts, &app)
     s.check(lay.diag.x + lay.diag.w < lay.pos.x && lay.pos.x + lay.pos.w < lay.lang.x && lay.lang.x + lay.lang.w < lay.enc.x && lay.enc.x + lay.enc.w < lay.eol.x && lay.eol.x + lay.eol.w < lay.indent.x && lay.indent.x + lay.indent.w <= app.width, "statusbar segments non-overlapping")
     sb_y := app.height - 10
-    _ := app.handle_pointer_down(lay.diag.x + 12, sb_y, 0, $&fonts)
-    s.check(app.out_open && app.out_tab == 1, "statusbar diag opens Problems")
-    _ := app.handle_pointer_down(lay.diag.x + 12, sb_y, 0, $&fonts)
-    s.check(!app.out_open, "statusbar diag toggles Problems off")
     _ := app.handle_pointer_down(lay.pos.x + 10, sb_y, 0, $&fonts)
     s.check(app.goto_open, "statusbar pos opens Go-to-Line")
     app.goto_open = false
@@ -352,20 +347,6 @@ fn main() {
     s.check(app.handle_middle_click(app.editor_origin_x() + 24, fcore.TITLEBAR_H + 16, $&fonts) && app.panes.len == tabs_before - 1, "middle-click closes tab")
 
     // Output panel top-edge resize & wheel scroll + modal wheel scroll
-    app.out_open = true
-    app.out_lines = ["l0", "l1", "l2", "l3", "l4"]
-    app.out_scroll = 0
-    app.layout(1280, 800)
-    oy := app.height - app.chrome_bottom_height() - app.effective_output_h()
-    s.check(app.hover_cursor_shape(500, oy) == fcore.CUR_NS_RESIZE, "output top edge uses NS_RESIZE cursor")
-    _ := app.handle_pointer_down(500, oy, 0, $&fonts)
-    s.check(app.drag_kind == 3, "output top edge starts resize drag")
-    _ := app.handle_pointer_move(500, oy - 40, &fonts)
-    s.check(app.out_h > fcore.OUTPUT_DEF_H, "dragging output top edge grows panel height")
-    app.handle_pointer_up()
-    s.check(app.handle_wheel(500, oy + 60, -2) && app.out_scroll == 2, "wheel inside output panel scrolls output")
-    app.out_open = false
-
     app.palette_open = true
     app.palette_sel = 0
     s.check(app.handle_wheel(640, 200, -1) && app.palette_sel == 1, "wheel inside palette moves selection")
@@ -379,6 +360,13 @@ fn main() {
     app.layout(1280, 800)
     sb_w := app.effective_sidebar_w()
     s.check(app.hover_cursor_shape(sb_w, 200) == fcore.CUR_EW_RESIZE, "sidebar edge uses EW_RESIZE cursor")
+    if app.sidebar_nodes.len > 2 {
+        app.sidebar_scroll = 0
+        sb_mx := app.sidebar_origin_x() + 20
+        want_down := fcore.clamp_i(3, 0, fcore.max_i(0, app.sidebar_nodes.len - 1))
+        s.check(app.handle_wheel(sb_mx, 200, -3) && app.sidebar_scroll == want_down, "wheel inside sidebar scrolls down")
+        s.check(app.handle_wheel(sb_mx, 200, 3) && app.sidebar_scroll == 0, "wheel inside sidebar scrolls back up")
+    }
     s.check(app.hover_cursor_shape(sb_w + 18, 200) == fcore.CUR_ARROW, "editor gutter uses ARROW cursor")
     s.check(app.hover_cursor_shape(sb_w + 160, 200) == fcore.CUR_TEXT, "editor code uses TEXT cursor")
     app.find_open = true
@@ -759,6 +747,17 @@ fn main() {
     _ := plat.fs_remove(&ws_file)
     _ := plat.fs_remove(&ws_sub)
     _ := plat.fs_remove(&ws_root)
+
+    // Verify execution/check/build/output features are fully removed from Forge
+    all_acts := fapp.palette_all_actions()
+    $has_removed := false
+    for ai in 0:all_acts.len {
+        aid := all_acts[ai].id + ""
+        if aid == "run" || aid == "check" || aid == "build" || aid == "toggle_output" {
+            has_removed = true
+        }
+    }
+    s.check(!has_removed && fapp.TOOLBAR_BTN_COUNT == 6, "execution and output panel actions removed from palette and toolbar")
 
     println("[WORKBENCH-TEST] passed=" + str(s.passed) + " failed=" + str(s.failed))
     if s.failed > 0 { <<< 1 }

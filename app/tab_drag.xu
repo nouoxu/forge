@@ -417,10 +417,9 @@ pub fn handle_forge_tab_drag_move(a $&ForgeApp, mx int, my int) bool {
 
     top_h := a.chrome_top_height()
     bot_h := a.chrome_bottom_height()
-    out_h := a.effective_output_h()
     ed_x := a.editor_origin_x()
     ed_w := a.editor_area_w()
-    ed_h := fcore.max_i(120, a.height - top_h - bot_h - out_h)
+    ed_h := fcore.max_i(120, a.height - top_h - bot_h)
     if mx >= ed_x && mx < ed_x + ed_w && my >= top_h && my < top_h + ed_h && a.panes.len >= 2 {
         $zx := 0
         $zy := 0

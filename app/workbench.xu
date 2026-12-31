@@ -60,11 +60,6 @@ pub struct ForgeApp {
     pub sidebar_nodes []SidebarNode
     pub sidebar_scroll int
     pub sidebar_sel int
-    pub out_open bool
-    pub out_h int
-    pub out_tab int
-    pub out_lines []string
-    pub out_scroll int
     pub find_open bool
     pub replace_open bool
     pub find_focus int
@@ -198,11 +193,6 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         sidebar_nodes: []SidebarNode{},
         sidebar_scroll: 0,
         sidebar_sel: -1,
-        out_open: false,
-        out_h: fcore.OUTPUT_DEF_H,
-        out_tab: 0,
-        out_lines: []string{},
-        out_scroll: 0,
         find_open: false,
         replace_open: false,
         find_focus: 0,
@@ -372,11 +362,6 @@ pub fn (a &ForgeApp) sidebar_origin_x() int {
     if !a.cfg.sidebar_right { << 0 }
     work_w := fcore.max_i(200, a.width - a.effective_studio_dock_w())
     << fcore.max_i(0, work_w - a.effective_sidebar_w())
-}
-
-pub fn (a &ForgeApp) effective_output_h() int {
-    if !a.out_open { << 0 }
-    << fcore.clamp_i(a.out_h, 110, fcore.max_i(110, a.height / 2))
 }
 
 pub fn (a $&ForgeApp) show_toast(title string, body string) {
@@ -610,32 +595,6 @@ pub fn (a $&ForgeApp) format_active() {
     a.needs_full_redraw = true
 }
 
-pub fn (a $&ForgeApp) run_tool(mode string) {
-    pi := a.active_pane_index()
-    if pi < 0 { << }
-    if a.panes[pi].doc.dirty && !a.panes[pi].doc.read_only {
-        a.save_active()
-    }
-    fp := a.panes[pi].doc.path + ""
-    res := ftools.run_xu_tool(mode + "", &fp, &a.root_dir, &a.panes[pi].doc)
-    a.out_open = true
-    a.out_tab = fcore.sel_i(res.diags.len > 0 && !res.ok, 1, 0)
-    $lcopy := []string{}
-    for i in 0:res.lines.len { lcopy.push(res.lines[i] + "") }
-    a.out_lines = lcopy
-    a.out_scroll = 0
-    $dcopy := []ftools.Diagnostic{}
-    for i in 0:res.diags.len {
-        d := &res.diags[i]
-        dcopy.push(ftools.Diagnostic{line: d.line, col: d.col, severity: d.severity, message: d.message + ""})
-    }
-    a.panes[pi].diags = dcopy
-    a.panes[pi].diag_ok = res.ok
-    a.panes[pi].diag_summary = res.summary + ""
-    a.show_toast("xu " + mode, res.summary + "")
-    a.needs_full_redraw = true
-}
-
 pub fn (a $&ForgeApp) open_find_bar(with_replace bool) {
     if a.panes.len == 0 { << }
     a.find_open = true
@@ -732,10 +691,9 @@ pub fn (a $&ForgeApp) layout(w int, h int) {
     a.height = fcore.clamp_i(h, 400, 8192)
     top_h := a.chrome_top_height()
     bot_h := a.chrome_bottom_height()
-    out_h := a.effective_output_h()
     ed_x := a.editor_origin_x()
     ed_w := a.editor_area_w()
-    ed_h := fcore.max_i(120, a.height - top_h - bot_h - out_h)
+    ed_h := fcore.max_i(120, a.height - top_h - bot_h)
 
     $px := 16
     $py := 10

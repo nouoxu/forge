@@ -106,7 +106,10 @@ def ensure_binary(target: str, explicit_bin: Path | None) -> Path:
         return host_bin
     out_path.parent.mkdir(parents=True, exist_ok=True)
     xu_bin = find_xu_compiler()
-    subprocess.run([xu_bin, "build", f"--target={target}", ".", "-o", str(out_path)], cwd=ROOT, env=xu_build_env(), check=True)
+    extra_args: list[str] = []
+    if target.startswith("windows-"):
+        extra_args = ["--gui", "--icon", str(ROOT / "assets" / "Forge.ico")]
+    subprocess.run([xu_bin, "build", f"--target={target}", *extra_args, ".", "-o", str(out_path)], cwd=ROOT, env=xu_build_env(), check=True)
     return out_path
 
 

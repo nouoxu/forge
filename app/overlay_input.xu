@@ -349,15 +349,7 @@ pub fn handle_statusbar_click(a $&ForgeApp, mx int, my int, fonts $&frend.FontCo
     if my < sb_y { << false }
     if a.active_pane_index() < 0 { << true }
     lay := compute_statusbar_layout(fonts, a)
-    if mx >= lay.diag.x && mx < lay.diag.x + lay.diag.w {
-        if a.out_open && a.out_tab == 1 {
-            a.out_open = false
-        } else {
-            a.out_open = true
-            a.out_tab = 1
-        }
-        a.needs_full_redraw = true
-    } else if mx >= lay.pos.x && mx < lay.pos.x + lay.pos.w {
+    if mx >= lay.pos.x && mx < lay.pos.x + lay.pos.w {
         a.goto_open = !a.goto_open
         a.goto_buf = ""
         a.find_open = false

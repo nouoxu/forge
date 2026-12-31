@@ -133,31 +133,6 @@ fn split_path_list(path_env &string) []string {
     << dirs
 }
 
-pub fn find_xu_compiler() string {
-    env_xu := os.getenv("XU")
-    if env_xu.len > 0 && fs_exists(&env_xu) { << env_xu }
-    cands := [
-        "../xu/bin/xu",
-        "../../ripetap/xu/bin/xu",
-        "./xu",
-        "../xu/bin/xu.exe",
-        "../../ripetap/xu/bin/xu.exe",
-        "./xu.exe"
-    ]
-    for i in 0:cands.len {
-        c := cands[i] + ""
-        if fs_exists(&c) { << c }
-    }
-    path_env := os.getenv("PATH")
-    dirs := split_path_list(&path_env)
-    bin_name := fcore.sel_s(xu_target_os() == PLAT_WINDOWS, "xu.exe", "xu")
-    for di in 0:dirs.len {
-        cand := plat_join_path(&dirs[di], &bin_name)
-        if fs_exists(&cand) && !fs_is_dir(&cand) { << cand }
-    }
-    << ""
-}
-
 fn drain_exec_pipe(rf os.File, ch chan string) {
     $f := rf
     $acc := ""
@@ -216,10 +191,7 @@ pub fn exec_external_cmd(
     *out_stdout = ""
     *out_stderr = ""
     if prog_path.len == 0 { << 127 }
-    $c := exec.command(*prog_path + "")
-    $args_copy := []string{}
-    for i in 0:argv.len { args_copy.push(argv[i] + "") }
-    c.args = args_copy
+    $c := exec.command_args(*prog_path + "", argv)
     if cwd.len > 0 { c.set_dir(*cwd + "") }
     $ok_out := false
     $out_r := try_open_stdout_pipe($&c, $&ok_out)

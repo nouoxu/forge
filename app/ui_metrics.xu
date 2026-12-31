@@ -58,20 +58,17 @@ pub const PREFS_VIEW3_Y = 350
 pub const PREFS_VIEW4_Y = 378
 pub const PREFS_LOC_Y = 428
 
-pub const TOOLBAR_BTN_COUNT = 7
+pub const TOOLBAR_BTN_COUNT = 6
 pub const TOOLBAR_BTN_W = 28
 pub const TOOLBAR_BTN_H = 24
 pub const TOOLBAR_TRAY_Y = 7
 pub const TOOLBAR_TRAY_H = 30
 pub const TOOLBAR_BTN_Y = 10
-pub const TOOLBAR_RIGHT_W = 250
+pub const TOOLBAR_RIGHT_W = 220
 
 pub const SIDEBAR_HDR_H = 33
 pub const SIDEBAR_LIST_Y = 40
 pub const SIDEBAR_ROW_H = 26
-pub const OUT_HDR_H = 32
-pub const OUT_ROW_Y = 40
-pub const OUT_ROW_H = 20
 pub const MODAL_ROW_Y = 86
 pub const MODAL_ROW_H = 30
 pub const FIND_BAR_W = 432

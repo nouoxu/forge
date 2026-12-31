@@ -254,7 +254,6 @@ pub fn (a $&ForgeApp) handle_right_click(mx int, my int, mods int, fonts $&frend
     ed_w := a.editor_area_w()
     sb_top := a.chrome_title_height()
     statusbar_h := a.statusbar_height()
-    out_h := a.effective_output_h()
 
     // 1. Tab bar (split group tab bars, compact inline tabs, or full top/bottom strip)
     if a.is_split() {
@@ -336,36 +335,21 @@ pub fn (a $&ForgeApp) handle_right_click(mx int, my int, mods int, fonts $&frend
         << ctx_open_menu(a, fonts, mx, my, ctx_build_sidebar_menu(a, loc, ni), -1, ni, np)
     }
 
-    // 3. Output / Problems panel
-    if out_h > 0 && mx >= ed_x && mx < ed_x + ed_w {
-        oy := a.height - bot_h - out_h
-        if my >= oy && my < a.height - bot_h {
-            $items := []ContextMenuItem{}
-            has_out := a.out_lines.len > 0
-            ctx_push_item($&items, "copy_output", fi18n.tr(loc, "forge.ctx_copy_output"), "", has_out)
-            ctx_push_item($&items, "clear_output", fi18n.tr(loc, "forge.ctx_clear_output"), "", has_out)
-            ctx_push_sep($&items)
-            ctx_push_item($&items, "close_output", fi18n.tr(loc, "forge.ctx_close_panel"), "", true)
-            << ctx_open_menu(a, fonts, mx, my, items, -1, -1, "")
-        }
-    }
-
-    // 4. Status bar
+    // 3. Status bar
     if statusbar_h > 0 && my >= a.height - statusbar_h && my < a.height {
         $items := []ContextMenuItem{}
         mm_lbl := fcore.sel_s(a.cfg.show_minimap, fi18n.tr(loc, "forge.ctx_hide_minimap"), fi18n.tr(loc, "forge.ctx_show_minimap"))
         ctx_push_item($&items, "toggle_wrap", fi18n.tr(loc, "forge.ctx_toggle_wrap"), "", true)
         ctx_push_item($&items, "toggle_minimap", mm_lbl, "", true)
         ctx_push_item($&items, "toggle_sidebar", fi18n.tr(loc, "forge.btn_sidebar"), plat.platform_shortcut("B"), true)
-        ctx_push_item($&items, "toggle_output", fi18n.tr(loc, "forge.out_tab_output"), plat.platform_shortcut("J"), true)
         ctx_push_sep($&items)
         ctx_push_item($&items, "open_prefs", fi18n.tr(loc, "forge.btn_prefs") + "...", plat.platform_shortcut(","), true)
         ctx_push_item($&items, "open_skins", fi18n.tr(loc, "forge.btn_skins") + "...", "", true)
         << ctx_open_menu(a, fonts, mx, my, items, -1, -1, "")
     }
 
-    // 5. Editor canvas & minimap (respects split-group focus)
-    if a.panes.len > 0 && my >= top_h && my < a.height - bot_h - out_h && mx >= ed_x && mx < ed_x + ed_w {
+    // 4. Editor canvas & minimap (respects split-group focus)
+    if a.panes.len > 0 && my >= top_h && my < a.height - bot_h && mx >= ed_x && mx < ed_x + ed_w {
         if a.is_split() {
             ri := a.find_group_rect_at(mx, my)
             if ri >= 0 {
@@ -383,7 +367,7 @@ pub fn (a $&ForgeApp) handle_right_click(mx int, my int, mods int, fonts $&frend
         a.panes[pi].prepare_context_menu_cursor(mx, my, &a.cfg, fonts)
         << ctx_open_menu(a, fonts, mx, my, ctx_build_editor_menu(a, loc, pi), pi, -1, a.panes[pi].doc.path + "")
     }
-    if a.panes.len == 0 && my >= top_h && my < a.height - bot_h - out_h && mx >= ed_x && mx < ed_x + ed_w {
+    if a.panes.len == 0 && my >= top_h && my < a.height - bot_h && mx >= ed_x && mx < ed_x + ed_w {
         $items := []ContextMenuItem{}
         ctx_push_item($&items, "new_file", fi18n.tr(loc, "forge.btn_new"), plat.platform_shortcut("N"), true)
         ctx_push_item($&items, "quick_open", fi18n.tr(loc, "forge.empty_quick_open"), plat.platform_shortcut("P"), true)
@@ -558,19 +542,6 @@ pub fn execute_context_menu_action(a $&ForgeApp, item_id &string, target_tab int
         a.refresh_effective_theme()
     } else if *item_id == "move_sidebar" {
         a.cfg.sidebar_right = !a.cfg.sidebar_right
-    } else if *item_id == "copy_output" && a.out_lines.len > 0 {
-        $acc := ""
-        for i in 0:a.out_lines.len {
-            if i > 0 { acc.push_byte(10) }
-            acc.push_str(a.out_lines[i])
-        }
-        _ := plat.host_clipboard_set(&acc)
-        a.show_toast(fi18n.tr(a.locale, "forge.ctx_copied"), fi18n.tr(a.locale, "forge.out_tab_output"))
-    } else if *item_id == "clear_output" {
-        a.out_lines = []string{}
-        a.out_scroll = 0
-    } else if *item_id == "close_output" {
-        a.out_open = false
     } else if *item_id == "toggle_minimap" {
         a.cfg.show_minimap = !a.cfg.show_minimap
     } else if *item_id == "toggle_wrap" {
@@ -580,8 +551,6 @@ pub fn execute_context_menu_action(a $&ForgeApp, item_id &string, target_tab int
     } else if *item_id == "toggle_sidebar" {
         a.sidebar_open = !a.sidebar_open
         a.cfg.show_sidebar = a.sidebar_open
-    } else if *item_id == "toggle_output" {
-        a.out_open = !a.out_open
     } else if *item_id == "open_prefs" {
         a.toggle_studio_tab(1)
     } else if *item_id == "open_skins" {

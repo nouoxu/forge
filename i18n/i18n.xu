@@ -58,7 +58,6 @@ pub fn tr(loc int, key string) string {
     if key == "forge.subtitle" { << tr3(loc, "Code & Text Editor · Standalone Pure-Xu App", "代码与文本编辑器 · 纯 Xu 跨平台独立应用", "コード＆テキストエディタ · 純 Xu 独立アプリ") }
     if key == "forge.btn_new" { << tr3(loc, "New File", "新建文件", "新規作成") }
     if key == "forge.btn_fmt" { << tr3(loc, "Format", "格式化", "整形") }
-    if key == "forge.btn_run" { << tr3(loc, "Check / Run", "检查/运行", "検証/実行") }
     if key == "forge.btn_save" { << tr3(loc, "Save", "保存", "保存") }
     if key == "forge.btn_find" { << tr3(loc, "Find", "查找", "検索") }
     if key == "forge.btn_split" { << tr3(loc, "Split", "分屏", "分割") }
@@ -125,12 +124,7 @@ pub fn tr(loc int, key string) string {
     if key == "forge.ctx_toggle_wrap" { << tr3(loc, "Toggle Word Wrap", "切换自动换行", "折り返し切替") }
     if key == "forge.ctx_toggle_linenum" { << tr3(loc, "Toggle Line Numbers", "切换行号", "行番号切替") }
     if key == "forge.ctx_move_sidebar" { << tr3(loc, "Move Sidebar Left/Right", "切换侧边栏左右", "サイドバー左右切替") }
-    if key == "forge.ctx_copy_output" { << tr3(loc, "Copy Output", "复制输出", "出力をコピー") }
-    if key == "forge.ctx_clear_output" { << tr3(loc, "Clear Output", "清空输出", "出力を消去") }
     if key == "forge.ctx_close_panel" { << tr3(loc, "Close Panel", "关闭面板", "パネルを閉じる") }
-    if key == "forge.out_tab_output" { << tr3(loc, "Output", "输出", "出力") }
-    if key == "forge.out_tab_problems" { << tr3(loc, "Problems", "问题", "問題") }
-    if key == "forge.no_problems" { << tr3(loc, "No problems", "无问题", "問題なし") }
     if key == "forge.ln_col" { << tr3(loc, "Ln ", "行 ", "行 ") }
     if key == "forge.col" { << tr3(loc, ", Col ", ", 列 ", ", 列 ") }
     if key == "forge.eol_lbl" { << tr3(loc, "EOL", "换行", "改行") }
@@ -145,7 +139,6 @@ pub fn tr(loc int, key string) string {
     if key == "forge.sb_hint_enc" { << tr3(loc, "Click to reopen or save with encoding", "点击切换编码或按编码重新打开", "クリックで文字コード切替・再読込") }
     if key == "forge.sb_hint_eol" { << tr3(loc, "Click to toggle LF / CRLF", "点击切换 LF / CRLF", "クリックで LF / CRLF 切替") }
     if key == "forge.sb_hint_indent" { << tr3(loc, "Click to cycle indent preset", "点击切换缩进预设", "クリックで字下げ切替") }
-    if key == "forge.sb_hint_diag" { << tr3(loc, "Click to toggle Problems", "点击展开/收起问题面板", "クリックで問題パネル切替") }
     if key == "forge.save_as_title" { << tr3(loc, "Save As", "另存为", "名前を付けて保存") }
     if key == "forge.save_as_btn" { << tr3(loc, "Save", "保存", "保存") }
     if key == "forge.save_as_dir" { << tr3(loc, "Directory: ", "目录: ", "保存先: ") }

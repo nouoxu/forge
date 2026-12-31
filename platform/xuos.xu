@@ -244,8 +244,6 @@ pub fn fs_rename(src &string, dst &string) bool {
     << false
 }
 
-pub fn find_xu_compiler() string { << "/bin/xu" }
-
 pub fn exec_external_cmd(
     prog_path &string,
     argv &[]string,

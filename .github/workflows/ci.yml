@@ -143,7 +143,11 @@ jobs:
       - name: Build native Forge binary
         run: |
           mkdir -p build
-          "$XU" build --target="${{ matrix.target }}" . -o "build/forge${{ matrix.ext }}"
+          FORGE_EXTRA_FLAGS=()
+          case "${{ matrix.target }}" in
+            windows-*) FORGE_EXTRA_FLAGS=(--gui --icon assets/Forge.ico) ;;
+          esac
+          "$XU" build --target="${{ matrix.target }}" "${FORGE_EXTRA_FLAGS[@]}" . -o "build/forge${{ matrix.ext }}"
           if [ "$(uname -s)" = "Darwin" ]; then
             codesign --force --sign - "./build/forge"
           fi

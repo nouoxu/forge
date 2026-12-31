@@ -121,12 +121,12 @@ build/forge-linux-loongarch64: $(APP_SRCS)
 windows-x64: build/forge-windows-x64.exe
 build/forge-windows-x64.exe: $(APP_SRCS)
 	@mkdir -p build
-	$(XU) build --target=windows-x64 . -o $@
+	$(XU) build --target=windows-x64 --gui --icon assets/Forge.ico . -o $@
 
 windows-arm64: build/forge-windows-arm64.exe
 build/forge-windows-arm64.exe: $(APP_SRCS)
 	@mkdir -p build
-	$(XU) build --target=windows-arm64 . -o $@
+	$(XU) build --target=windows-arm64 --gui --icon assets/Forge.ico . -o $@
 
 xuos-x64: build/forge.xex
 build/forge.xex: $(APP_SRCS)
