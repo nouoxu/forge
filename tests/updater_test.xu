@@ -328,11 +328,16 @@ fn main() {
 
     base_url := "http://" + srv_addr
     bad_url := "http://" + srv_addr + "/bad"
-    tmp_dir := plat.platform_temp_dir() + "/forge_upd_test_" + strconv.itoa(os.getpid())
+    base_tmp := plat.platform_temp_dir()
+    upd_sub := "forge_upd_test_" + strconv.itoa(os.getpid())
+    tmp_dir := plat.plat_join_path(&base_tmp, &upd_sub)
+    assets_nm := "assets"
+    assets_dir := plat.plat_join_path(&tmp_dir, &assets_nm)
+    lic_nm := "FONT_LICENSE.txt"
     try_remove_all(tmp_dir + "")
-    try_mkdir_all(tmp_dir + "/assets")
+    try_mkdir_all(assets_dir + "")
     dst_f := plat.plat_join_path(&tmp_dir, &bin_name)
-    dst_asset := tmp_dir + "/assets/FONT_LICENSE.txt"
+    dst_asset := plat.plat_join_path(&assets_dir, &lic_nm)
     s.check(try_write_file(dst_f + "", old_f + ""), "seed fake forge binary")
     s.check(try_write_file(dst_asset + "", "OLD-ASSET-MARKER"), "seed fake forge asset")
 

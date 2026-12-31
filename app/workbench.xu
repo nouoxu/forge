@@ -83,6 +83,8 @@ pub struct ForgeApp {
     pub save_as_crlf bool
     pub confirm_mode int
     pub confirm_tab_idx int
+    pub confirm_delete_path string
+    pub confirm_delete_is_dir bool
     pub pending_close_after_save int
     pub pending_quit_after_save bool
     pub prefs_open bool
@@ -120,6 +122,7 @@ pub struct ForgeApp {
     pub request_minimize bool
     pub request_toggle_max bool
     pub request_toggle_pin bool
+    pub request_window_drag bool
     pub win_ctrl_policy plat.WindowControlPolicy
     pub window_maximized bool
     pub window_pinned bool
@@ -216,6 +219,8 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         save_as_crlf: false,
         confirm_mode: 0,
         confirm_tab_idx: -1,
+        confirm_delete_path: "",
+        confirm_delete_is_dir: false,
         pending_close_after_save: -1,
         pending_quit_after_save: false,
         prefs_open: false,
@@ -253,6 +258,7 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         request_minimize: false,
         request_toggle_max: false,
         request_toggle_pin: false,
+        request_window_drag: false,
         win_ctrl_policy: plat.platform_win_ctrl_policy(),
         window_maximized: false,
         window_pinned: false,

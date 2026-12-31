@@ -125,6 +125,15 @@ pub fn tr(loc int, key string) string {
     if key == "forge.ctx_toggle_linenum" { << tr3(loc, "Toggle Line Numbers", "切换行号", "行番号切替") }
     if key == "forge.ctx_move_sidebar" { << tr3(loc, "Move Sidebar Left/Right", "切换侧边栏左右", "サイドバー左右切替") }
     if key == "forge.ctx_close_panel" { << tr3(loc, "Close Panel", "关闭面板", "パネルを閉じる") }
+    if key == "forge.ctx_delete_file" { << tr3(loc, "Delete File", "删除文件", "ファイルを削除") }
+    if key == "forge.ctx_delete_folder" { << tr3(loc, "Delete Folder", "删除文件夹", "フォルダを削除") }
+    if key == "forge.confirm_delete_title" { << tr3(loc, "Confirm Delete", "确认删除", "削除の確認") }
+    if key == "forge.confirm_delete_file_msg" { << tr3(loc, "Delete this file permanently?", "确定永久删除此文件？", "このファイルを完全に削除しますか？") }
+    if key == "forge.confirm_delete_folder_msg" { << tr3(loc, "Delete this folder and all contents?", "确定永久删除此文件夹及其所有内容？", "このフォルダと中身をすべて削除しますか？") }
+    if key == "forge.confirm_delete_sub" { << tr3(loc, "This action cannot be undone.", "此操作不可撤销。", "この操作は取り消せません。") }
+    if key == "forge.btn_delete" { << tr3(loc, "Delete", "删除", "削除") }
+    if key == "forge.deleted_ok" { << tr3(loc, "Deleted", "已删除", "削除しました") }
+    if key == "forge.delete_failed" { << tr3(loc, "Delete failed", "删除失败", "削除に失敗しました") }
     if key == "forge.ln_col" { << tr3(loc, "Ln ", "行 ", "行 ") }
     if key == "forge.col" { << tr3(loc, ", Col ", ", 列 ", ", 列 ") }
     if key == "forge.eol_lbl" { << tr3(loc, "EOL", "换行", "改行") }

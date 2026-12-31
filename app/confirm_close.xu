@@ -146,6 +146,71 @@ pub fn (a $&ForgeApp) request_close_app() {
     a.needs_full_redraw = true
 }
 
+fn is_unsafe_delete_target(path &string, root_dir &string) bool {
+    norm := fcore.normalize_rel_path(path)
+    if norm.len == 0 || norm == "." || norm == "/" || norm == "\\" { << true }
+    if norm.len == 2 && (norm[1] & 255) == 58 { << true }
+    if norm.len == 3 && (norm[1] & 255) == 58 && ((norm[2] & 255) == 47 || (norm[2] & 255) == 92) { << true }
+    rnorm := fcore.normalize_rel_path(root_dir)
+    if rnorm.len > 0 && norm == rnorm { << true }
+    << false
+}
+
+pub fn (a $&ForgeApp) prompt_delete_path(path &string, is_dir bool) {
+    if is_unsafe_delete_target(path, &a.root_dir) { << }
+    a.confirm_mode = 3
+    a.confirm_tab_idx = -1
+    a.confirm_delete_path = *path + ""
+    a.confirm_delete_is_dir = is_dir
+    a.palette_open = false
+    a.quick_open = false
+    a.ws_modal.open = false
+    a.goto_open = false
+    a.save_as_open = false
+    a.needs_full_redraw = true
+}
+
+pub fn (a $&ForgeApp) confirm_delete_execute() bool {
+    target := a.confirm_delete_path + ""
+    is_dir := a.confirm_delete_is_dir
+    a.confirm_mode = 0
+    a.confirm_tab_idx = -1
+    a.confirm_delete_path = ""
+    a.confirm_delete_is_dir = false
+    if is_unsafe_delete_target(&target, &a.root_dir) {
+        a.needs_full_redraw = true
+        << false
+    }
+    $ok := false
+    if is_dir {
+        ok = plat.fs_remove_all(&target)
+    } else {
+        ok = plat.fs_remove(&target)
+    }
+    base := fcore.path_basename(&target)
+    if !ok {
+        a.show_toast(fi18n.tr(a.locale, "forge.delete_failed"), base)
+        a.needs_full_redraw = true
+        << false
+    }
+    tnorm := fcore.normalize_rel_path(&target)
+    tpfx_sl := tnorm + "/"
+    tpfx_bs := tnorm + "\\"
+    $pi := a.panes.len - 1
+    while pi >= 0 {
+        pnorm := fcore.normalize_rel_path(&a.panes[pi].doc.path)
+        hit := pnorm.len > 0 && (pnorm == tnorm || (is_dir && (fcore.starts_with(&pnorm, tpfx_sl + "") || fcore.starts_with(&pnorm, tpfx_bs + ""))))
+        if hit {
+            a.force_close_tab(pi)
+        }
+        pi -= 1
+    }
+    a.refresh_sidebar()
+    a.show_toast(fi18n.tr(a.locale, "forge.deleted_ok"), base)
+    a.needs_full_redraw = true
+    << true
+}
+
 pub fn (a $&ForgeApp) save_pane_by_index(pi int) bool {
     if pi < 0 || pi >= a.panes.len { << false }
     if a.panes[pi].doc.read_only || a.panes[pi].doc.is_untitled { << false }
@@ -237,11 +302,19 @@ pub fn (a $&ForgeApp) confirm_save_action() {
     }
     if mode == 2 {
         a.finish_quit_save_pass()
+        <<
+    }
+    if mode == 3 {
+        _ := a.confirm_delete_execute()
     }
 }
 
 pub fn (a $&ForgeApp) confirm_discard_action() {
     mode := a.confirm_mode
+    if mode == 3 {
+        a.confirm_cancel_action()
+        <<
+    }
     idx := a.confirm_tab_idx
     a.confirm_mode = 0
     a.confirm_tab_idx = -1
@@ -258,6 +331,8 @@ pub fn (a $&ForgeApp) confirm_discard_action() {
 pub fn (a $&ForgeApp) confirm_cancel_action() {
     a.confirm_mode = 0
     a.confirm_tab_idx = -1
+    a.confirm_delete_path = ""
+    a.confirm_delete_is_dir = false
     a.pending_close_after_save = -1
     a.pending_quit_after_save = false
     a.needs_full_redraw = true
@@ -328,7 +403,7 @@ pub fn handle_confirm_close_key(a $&ForgeApp, code int, mods int) bool {
         a.confirm_cancel_action()
     } else if code == 10 || code == 13 {
         a.confirm_save_action()
-    } else if code == 100 || code == 68 || (has_cmd && (code == 8 || code == 127)) {
+    } else if a.confirm_mode != 3 && (code == 100 || code == 68 || (has_cmd && (code == 8 || code == 127))) {
         a.confirm_discard_action()
     }
     << true

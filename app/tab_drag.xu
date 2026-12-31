@@ -594,22 +594,41 @@ pub fn handle_forge_tab_strip_down(a $&ForgeApp, mx int, my int, fonts $&frend.F
 }
 
 pub fn (a &ForgeApp) is_titlebar_drag_region(mx int, my int, fonts $&frend.FontContext) bool {
-    if a.tab_drag.active || a.cfg.chrome_style == fcore.CHROME_ZEN || my < 0 || my >= fcore.TITLEBAR_H { << false }
+    if a.tab_drag.active || a.cfg.chrome_style == fcore.CHROME_ZEN || my < 0 { << false }
     if a.ctx_menu.open || a.confirm_mode != 0 || a.ws_modal.open || a.save_as_open || a.palette_open || a.quick_open { << false }
-    if mx < plat.win_ctrl_drag_excl_left(&a.win_ctrl_policy) || mx >= a.width - TOOLBAR_RIGHT_W - 6 { << false }
-    if a.cfg.chrome_style == fcore.CHROME_COMPACT && a.is_tabbar_visible() {
-        left_x := plat.win_ctrl_left_inset(&a.win_ctrl_policy)
-        $tx := left_x
-        clip_x1 := a.width - TOOLBAR_RIGHT_W - 14
-        for ti in 0:a.panes.len {
-            label := a.panes[ti].doc.title + ""
-            tw := tab_item_width(fonts, &label, true)
-            if tx + tw > clip_x1 - 28 { <- }
-            tx += tw + 4
+    if my < fcore.TITLEBAR_H {
+        if mx < plat.win_ctrl_drag_excl_left(&a.win_ctrl_policy) || mx >= a.width - TOOLBAR_RIGHT_W - 6 { << false }
+        if a.cfg.chrome_style == fcore.CHROME_COMPACT && a.is_tabbar_visible() {
+            left_x := plat.win_ctrl_left_inset(&a.win_ctrl_policy)
+            $tx := left_x
+            clip_x1 := a.width - TOOLBAR_RIGHT_W - 14
+            for ti in 0:a.panes.len {
+                label := a.panes[ti].doc.title + ""
+                tw := tab_item_width(fonts, &label, true)
+                if tx + tw > clip_x1 - 28 { <- }
+                tx += tw + 4
+            }
+            if mx >= left_x && mx < tx + 28 { << false }
         }
-        if mx >= left_x && mx < tx + 28 { << false }
+        << true
     }
-    << true
+    if a.is_tabbar_visible() && a.cfg.chrome_style != fcore.CHROME_COMPACT && a.cfg.tab_bar_mode != fcore.TABBAR_BOTTOM {
+        if my >= fcore.TITLEBAR_H && my < fcore.TITLEBAR_H + fcore.TABBAR_H {
+            ed_x := a.editor_origin_x()
+            ed_w := a.editor_area_w()
+            if mx < ed_x || mx >= ed_x + ed_w { << false }
+            $tx := ed_x + 8
+            for ti in 0:a.panes.len {
+                label := a.panes[ti].doc.title + ""
+                tw := tab_item_width(fonts, &label, false)
+                if tx + tw > ed_x + ed_w - 38 { <- }
+                tx += tw + 4
+            }
+            if mx >= ed_x + 8 && mx < tx + 28 { << false }
+            << true
+        }
+    }
+    << false
 }
 
 pub fn (a $&ForgeApp) handle_middle_click(mx int, my int, fonts $&frend.FontContext) bool {

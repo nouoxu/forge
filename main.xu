@@ -735,11 +735,11 @@ fn main() {
                 dirty = true
             }
         }
-        if win.pending_text.len > 0 {
-            win.pending_text = []string{}
-        }
-        if win.pending_drops.len > 0 {
-            win.pending_drops = []string{}
+        if win.pending_text.len > 0 { win.pending_text = []string{} }
+        if win.pending_drops.len > 0 { win.pending_drops = []string{} }
+        if app.request_window_drag {
+            app.request_window_drag = false
+            plat.host_desktop_begin_window_drag($&win)
         }
         if app.request_minimize {
             app.request_minimize = false
@@ -748,7 +748,6 @@ fn main() {
         if app.request_toggle_max {
             app.request_toggle_max = false
             app.window_maximized = plat.host_desktop_toggle_maximize($&win)
-            if app.window_maximized { plat.host_desktop_set_titlebar_drag($&win, false) }
             $nw := app.width
             $nh := app.height
             if plat.host_desktop_window_size(&win, $&nw, $&nh) {

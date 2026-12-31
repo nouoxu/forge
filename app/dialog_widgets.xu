@@ -216,6 +216,9 @@ pub fn forge_dialog_hosts_new() ForgeDialogHosts {
 }
 
 fn confirm_dirty_sig(a &ForgeApp) string {
+    if a.confirm_mode == 3 {
+        << "del|" + fcore.sel_s(a.confirm_delete_is_dir, "d|", "f|") + a.confirm_delete_path
+    }
     $tname := ""
     if a.confirm_mode == 1 && a.confirm_tab_idx >= 0 && a.confirm_tab_idx < a.panes.len {
         tname = a.panes[a.confirm_tab_idx].doc.title + ""
@@ -230,6 +233,8 @@ fn confirm_ensure_built(a $&ForgeApp, pw int, ph int) {
     dirty_cnt := a.dirty_pane_count()
     cmode := a.confirm_mode
     ctab := a.confirm_tab_idx
+    del_path := a.confirm_delete_path + ""
+    del_is_dir := a.confirm_delete_is_dir
     loc := a.locale
     th := fcore.theme_clone(&a.theme)
     $tname := ""
@@ -270,34 +275,51 @@ fn confirm_ensure_built(a $&ForgeApp, pw int, ph int) {
     h.btn_close = w_modal_close($&s)
     w_place($&s, h.btn_close, 7.0, 7.0, 22.0, 22.0)
 
-    _ := w_label($&s, fi18n.tr(loc, "forge.unsaved_title"), 12.0, false, 600, th.fg_rgb, 0.0, 38.0, 1.0, fw - 54.0, 35.0)
+    hdr_title := fcore.sel_s(cmode == 3, fi18n.tr(loc, "forge.confirm_delete_title"), fi18n.tr(loc, "forge.unsaved_title"))
+    _ := w_label($&s, hdr_title, 12.0, false, 600, th.fg_rgb, 0.0, 38.0, 1.0, fw - 54.0, 35.0)
 
     $msg := fi18n.tr(loc, "forge.unsaved_quit_msg")
     $sub := fi18n.tr(loc, "forge.unsaved_count_pfx") + dirty_sum
     if cmode == 1 {
         msg = fi18n.tr(loc, "forge.unsaved_tab_msg")
         sub = fcore.sel_s(tname.len > 0, tname + " · ", "") + fi18n.tr(loc, "forge.unsaved_sub")
+    } else if cmode == 3 {
+        msg = fcore.sel_s(del_is_dir, fi18n.tr(loc, "forge.confirm_delete_folder_msg"), fi18n.tr(loc, "forge.confirm_delete_file_msg"))
+        dname := fcore.path_basename(&del_path)
+        sub = fcore.sel_s(dname.len > 0, dname + " · ", "") + fi18n.tr(loc, "forge.confirm_delete_sub")
     }
     _ := w_label($&s, msg, 13.0, false, 600, th.fg_rgb, 0.0, 60.0, 50.0, fw - 76.0, 24.0)
     _ := w_label($&s, sub, 11.0, true, 400, th.muted_rgb, 0.0, 60.0, 75.0, fw - 76.0, 20.0)
 
-    h.btn_discard = w_btn($&s, fi18n.tr(loc, "forge.btn_dont_save"))
-    frend.patch_danger_btn($&s, h.btn_discard, &th, ir)
-    w_place($&s, h.btn_discard, 18.0, 114.0, 92.0, 28.0)
+    if cmode == 3 {
+        h.btn_discard = 0
+    } else {
+        h.btn_discard = w_btn($&s, fi18n.tr(loc, "forge.btn_dont_save"))
+        frend.patch_danger_btn($&s, h.btn_discard, &th, ir)
+        w_place($&s, h.btn_discard, 18.0, 114.0, 92.0, 28.0)
+    }
 
     h.btn_cancel = w_btn($&s, fi18n.tr(loc, "forge.btn_cancel"))
     frend.patch_tonal_btn($&s, h.btn_cancel, &th, ir)
     w_place($&s, h.btn_cancel, fw - 202.0, 114.0, 86.0, 28.0)
 
-    save_lbl := fcore.sel_s(cmode == 2 && dirty_cnt > 1, fi18n.tr(loc, "forge.btn_save_all"), fi18n.tr(loc, "forge.save_as_btn"))
+    $save_lbl := fcore.sel_s(cmode == 2 && dirty_cnt > 1, fi18n.tr(loc, "forge.btn_save_all"), fi18n.tr(loc, "forge.save_as_btn"))
+    if cmode == 3 {
+        save_lbl = fi18n.tr(loc, "forge.btn_delete")
+    }
     h.btn_save = w_btn($&s, save_lbl)
-    frend.patch_primary_btn($&s, h.btn_save, &th, ir)
+    if cmode == 3 {
+        frend.patch_danger_btn($&s, h.btn_save, &th, ir)
+    } else {
+        frend.patch_primary_btn($&s, h.btn_save, &th, ir)
+    }
     w_place($&s, h.btn_save, fw - 108.0, 114.0, 90.0, 28.0)
 
     div_bot := w_divider($&s)
     frend.patch_hairline_divider($&s, div_bot, &th, bdr)
     w_place($&s, div_bot, 1.0, fh - 30.0, fw - 2.0, 1.0)
-    _ := w_label($&s, fi18n.tr(loc, "forge.confirm_keys"), 10.5, true, 400, th.muted_rgb, 0.0, 16.0, fh - 29.0, fw - 32.0, 28.0)
+    hint_keys := fcore.sel_s(cmode == 3, "Enter " + fi18n.tr(loc, "forge.btn_delete") + " · Esc " + fi18n.tr(loc, "forge.btn_cancel"), fi18n.tr(loc, "forge.confirm_keys"))
+    _ := w_label($&s, hint_keys, 10.5, true, 400, th.muted_rgb, 0.0, 16.0, fh - 29.0, fw - 32.0, 28.0)
 
     h.screen = s
     h.cache.invalidate()
@@ -375,7 +397,7 @@ pub fn confirm_close_widget_cursor(a &ForgeApp, mx int, my int) int {
     confirm_close_modal_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
     by := py + 114
     if fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) ||
-       fcore.rect_contains(px + 18, by, 92, 28, mx, my) ||
+       (a.confirm_mode != 3 && fcore.rect_contains(px + 18, by, 92, 28, mx, my)) ||
        fcore.rect_contains(px + pw - 202, by, 86, 28, mx, my) ||
        fcore.rect_contains(px + pw - 108, by, 90, 28, mx, my) {
         << fcore.CUR_POINTER

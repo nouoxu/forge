@@ -320,6 +320,7 @@ pub fn (a $&ForgeApp) handle_pointer_down(mx int, my int, mods int, fonts $&fren
             a.last_title_click_tick = -100
         } else {
             a.last_title_click_tick = a.tick_count
+            a.request_window_drag = true
         }
         << true
     }

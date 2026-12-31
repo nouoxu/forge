@@ -187,6 +187,8 @@ fn ctx_build_sidebar_menu(a &ForgeApp, loc int, node_idx int) []ContextMenuItem 
             ctx_push_sep($&items)
             ctx_push_item($&items, "copy_path", fi18n.tr(loc, "forge.ctx_copy_path"), "", true)
             ctx_push_item($&items, "sb_refresh", fi18n.tr(loc, "forge.refresh_tip"), "", true)
+            ctx_push_sep($&items)
+            ctx_push_item($&items, "sb_delete_dir", fi18n.tr(loc, "forge.ctx_delete_folder"), "", true)
         } else {
             ctx_push_item($&items, "sb_open", fi18n.tr(loc, "forge.ctx_open"), "", true)
             ctx_push_item($&items, "sb_open_split", fi18n.tr(loc, "forge.ctx_open_split"), "", true)
@@ -196,6 +198,8 @@ fn ctx_build_sidebar_menu(a &ForgeApp, loc int, node_idx int) []ContextMenuItem 
             ctx_push_sep($&items)
             ctx_push_item($&items, "new_file", fi18n.tr(loc, "forge.btn_new"), plat.platform_shortcut("N"), true)
             ctx_push_item($&items, "sb_refresh", fi18n.tr(loc, "forge.refresh_tip"), "", true)
+            ctx_push_sep($&items)
+            ctx_push_item($&items, "sb_delete_file", fi18n.tr(loc, "forge.ctx_delete_file"), "", true)
         }
     } else {
         ctx_push_item($&items, "open_ws", fi18n.tr(loc, "forge.ws_title") + "...", plat.platform_shortcut("O"), true)
@@ -532,6 +536,8 @@ pub fn execute_context_menu_action(a $&ForgeApp, item_id &string, target_tab int
     } else if *item_id == "sb_open_ws" && target_path.len > 0 {
         p_copy := *target_path + ""
         _ := a.open_workspace(&p_copy)
+    } else if (*item_id == "sb_delete_file" || *item_id == "sb_delete_dir") && target_path.len > 0 {
+        a.prompt_delete_path(target_path, *item_id == "sb_delete_dir")
     } else if *item_id == "open_ws" {
         a.open_workspace_modal()
     } else if *item_id == "open_ws_native" {

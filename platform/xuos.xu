@@ -125,6 +125,10 @@ pub fn host_desktop_set_titlebar_drag(h $&HostDesktopWindow, allow_drag bool) {
     _ := allow_drag
 }
 
+pub fn host_desktop_begin_window_drag(h $&HostDesktopWindow) {
+    _ := h
+}
+
 pub fn host_desktop_set_ime_rect(h $&HostDesktopWindow, x int, y int, w int, h_px int) {
     _ := h
     _ := x
@@ -234,6 +238,11 @@ pub fn fs_mkdir(path &string) bool {
 }
 
 pub fn fs_remove(path &string) bool {
+    _ := path
+    << false
+}
+
+pub fn fs_remove_all(path &string) bool {
     _ := path
     << false
 }

@@ -108,6 +108,10 @@ pub fn fs_remove(path &string) bool {
     << true
 }
 
+pub fn fs_remove_all(path &string) bool {
+    << os.remove_all(*path + "") == 0
+}
+
 pub fn fs_rename(src &string, dst &string) bool {
     _ := os.rename(*src + "", *dst + "") >>> (err) {
         _ := err
