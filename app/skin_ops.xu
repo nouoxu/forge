@@ -98,6 +98,12 @@ pub fn (a $&ForgeApp) refresh_effective_theme() {
             a.theme.mono_font = resolved_font
         }
     }
+    if a.theme.ui_font.len == 0 && a.cfg.ui_font_family.len > 0 {
+        resolved_ui := plat.platform_resolve_font_family(&a.cfg.ui_font_family)
+        if resolved_ui.len > 0 {
+            a.theme.ui_font = resolved_ui
+        }
+    }
     if !a.skin_hex_focus {
         a.sync_skin_hex_buf()
     }

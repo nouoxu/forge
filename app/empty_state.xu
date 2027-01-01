@@ -13,10 +13,10 @@ pub fn empty_workspace_btn_rect(a &ForgeApp, idx int, out_x $&int, out_y $&int, 
     ed_w := a.editor_area_w()
     ed_h := fcore.max_i(120, a.height - top_h - bot_h)
     show_keys := ed_h >= 340
-    block_h := fcore.sel_i(show_keys, 274, 152)
+    block_h := fcore.sel_i(show_keys, 290, 154)
     y0 := top_h + fcore.max_i(24, (ed_h - block_h) / 2 - 12)
     bw := fcore.clamp_i((ed_w - 64) / 3, 96, 128)
-    bh := 32
+    bh := 34
     gap := 10
     row_w := bw * 3 + gap * 2
     rx := ed_x + (ed_w - row_w) / 2
@@ -31,7 +31,7 @@ pub fn render_empty_workspace(raster $&plat.SwRaster, fonts $&frend.FontContext,
     th := &a.theme
     bdr := fcore.effective_border_rgb(th)
     show_keys := ed_h >= 340
-    block_h := fcore.sel_i(show_keys, 274, 152)
+    block_h := fcore.sel_i(show_keys, 290, 154)
     y0 := top_h + fcore.max_i(24, (ed_h - block_h) / 2 - 12)
     cx := ed_x + ed_w / 2
 
@@ -43,16 +43,16 @@ pub fn render_empty_workspace(raster $&plat.SwRaster, fonts $&frend.FontContext,
     raster.fill_rounded_rect(cx - 26, y0, 52, 52, br_r, br_bg)
     raster.draw_rounded_border(cx - 26, y0, 52, 52, br_r, br_bdr)
     f_ch := "F"
-    fw := fonts.ui_text_width_styled(22.0, true, &f_ch)
-    _ := fonts.draw_ui_text_cy(raster, cx - fw / 2, y0, 52, 22.0, br_fg, 255, true, &f_ch, cx - 26, y0, cx + 26, y0 + 52)
+    fw := fonts.ui_text_width_styled(24.0, true, &f_ch)
+    _ := fonts.draw_ui_text_cy(raster, cx - fw / 2, y0, 52, 24.0, br_fg, 255, true, &f_ch, cx - 26, y0, cx + 26, y0 + 52)
 
     // Title & subtitle
     ttl := fi18n.tr(a.locale, "forge.empty_title")
-    tw := fonts.ui_text_width_styled(16.0, true, &ttl)
-    _ := fonts.draw_ui_text_cy(raster, cx - tw / 2, y0 + 62, 24, 16.0, th.fg_rgb, 250, true, &ttl, ed_x + 12, y0 + 60, ed_x + ed_w - 12, y0 + 88)
+    tw := fonts.ui_text_width_styled(18.0, true, &ttl)
+    _ := fonts.draw_ui_text_cy(raster, cx - tw / 2, y0 + 60, 26, 18.0, th.fg_rgb, 250, true, &ttl, ed_x + 12, y0 + 58, ed_x + ed_w - 12, y0 + 88)
     sub := fi18n.tr(a.locale, "forge.empty_sub")
-    sw := fonts.ui_text_width(11.5, &sub)
-    _ := fonts.draw_ui_text_cy(raster, cx - sw / 2, y0 + 88, 18, 11.5, th.muted_rgb, 225, false, &sub, ed_x + 12, y0 + 86, ed_x + ed_w - 12, y0 + 108)
+    sw := fonts.ui_text_width(13.0, &sub)
+    _ := fonts.draw_ui_text_cy(raster, cx - sw / 2, y0 + 88, 20, 13.0, th.muted_rgb, 225, false, &sub, ed_x + 12, y0 + 86, ed_x + ed_w - 12, y0 + 110)
 
     // Three action buttons
     btn_labels := [
@@ -74,8 +74,8 @@ pub fn render_empty_workspace(raster $&plat.SwRaster, fonts $&frend.FontContext,
                 raster.fill_rounded_rect(bx, by, bw, bh, btn_r, bg)
                 raster.draw_rounded_border(bx, by, bw, bh, btn_r, bc)
                 lbl := btn_labels[bi] + ""
-                lw := fonts.ui_text_width_styled(11.5, true, &lbl)
-                _ := fonts.draw_ui_text_cy(raster, bx + (bw - lw) / 2, by, bh, 11.5, th.fg_rgb, 255, true, &lbl, bx + 4, by, bx + bw - 4, by + bh)
+                lw := fonts.ui_text_width_styled(12.5, true, &lbl)
+                _ := fonts.draw_ui_text_cy(raster, bx + (bw - lw) / 2, by, bh, 12.5, th.fg_rgb, 255, true, &lbl, bx + 4, by, bx + bw - 4, by + bh)
             } else {
                 draw_tonal_btn(raster, fonts, th, bx, by, bw, bh, btn_r, btn_labels[bi] + "", true, a.hover_x, a.hover_y)
             }
@@ -101,15 +101,15 @@ pub fn render_empty_workspace(raster $&plat.SwRaster, fonts $&frend.FontContext,
             plat.platform_shortcut("B")
         ]
         for ri in 0:4 {
-            ry := y0 + 174 + ri * 24
+            ry := y0 + 174 + ri * 28
             lbl := row_labels[ri] + ""
             kc := row_keys[ri] + ""
-            kw := fonts.mono_text_width(10.5, &kc) + 12
+            kw := fonts.mono_text_width(11.5, &kc) + 12
             kx := rx0 + row_w - kw
-            _ := fonts.draw_ui_text_cy(raster, rx0, ry, 22, 11.0, th.muted_rgb, 225, false, &lbl, rx0, ry, kx - 8, ry + 22)
-            raster.fill_rounded_rect(kx, ry + 2, kw, 18, 4, th.surface_bg)
-            raster.draw_rounded_border(kx, ry + 2, kw, 18, 4, bdr)
-            _ := fonts.draw_mono_text_cy(raster, kx + 6, ry + 2, 18, 10.5, th.muted_rgb, 235, false, &kc, kx + 2, ry + 2, kx + kw - 2, ry + 20)
+            _ := fonts.draw_ui_text_cy(raster, rx0, ry, 24, 12.5, th.muted_rgb, 225, false, &lbl, rx0, ry, kx - 8, ry + 24)
+            raster.fill_rounded_rect(kx, ry + 2, kw, 20, 4, th.surface_bg)
+            raster.draw_rounded_border(kx, ry + 2, kw, 20, 4, bdr)
+            _ := fonts.draw_mono_text_cy(raster, kx + 6, ry + 2, 20, 11.5, th.muted_rgb, 235, false, &kc, kx + 2, ry + 2, kx + kw - 2, ry + 22)
         }
     }
 }

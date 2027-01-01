@@ -113,15 +113,32 @@ def ensure_binary(target: str, explicit_bin: Path | None) -> Path:
     return out_path
 
 
-def copy_assets(dest_assets: Path) -> None:
+BUNDLE_FONTS = False
+
+
+def copy_assets(dest_assets: Path, bundle_fonts: bool | None = None) -> None:
     if dest_assets.exists():
         shutil.rmtree(dest_assets)
     dest_assets.mkdir(parents=True, exist_ok=True)
     src_assets = ROOT / "assets"
-    for item in ("font.ttf", "mono.ttf", "cjk.ttf", "icons.ttf", "logo.png", "gbk_u16.bin", "FONT_LICENSE.txt"):
-        p = src_assets / item
+    logo = src_assets / "logo.png"
+    if logo.is_file():
+        shutil.copy2(logo, dest_assets / "logo.png")
+    use_bundle = BUNDLE_FONTS if bundle_fonts is None else bundle_fonts
+    if not use_bundle:
+        return
+    xu_assets_root = Path(os.environ.get("XU_ASSETS_ROOT", str(ROOT.parent / "assets" if (ROOT.parent / "assets").is_dir() else ROOT.parent / "xu-assets")))
+    for item in ("font.ttf", "mono.ttf", "cjk.ttf", "icons.ttf", "FONT_LICENSE.txt"):
+        p = xu_assets_root / "fonts" / item
+        if not p.is_file():
+            p = src_assets / item
         if p.is_file():
             shutil.copy2(p, dest_assets / item)
+    gbk = xu_assets_root / "tables" / "gbk_u16.bin"
+    if not gbk.is_file():
+        gbk = src_assets / "gbk_u16.bin"
+    if gbk.is_file():
+        shutil.copy2(gbk, dest_assets / "gbk_u16.bin")
 
 
 def copy_skins(dest_skins: Path) -> None:
@@ -845,7 +862,10 @@ def main() -> int:
     parser.add_argument("--receipt", type=Path, default=None, help="Output path for JSON validation receipt")
     parser.add_argument("--custom-notes", type=Path, default=None, help="Optional Markdown file with custom release highlights")
     parser.add_argument("--expected-targets", nargs="+", default=None, help="Target list to verify during --assemble")
+    parser.add_argument("--bundle-fonts", action="store_true", help="Bundle shared fonts/tables from assets (default: rely on shared assets install)")
     args = parser.parse_args()
+    global BUNDLE_FONTS
+    BUNDLE_FONTS = bool(args.bundle_fonts)
 
     if args.assemble:
         if args.staged_dir is None:

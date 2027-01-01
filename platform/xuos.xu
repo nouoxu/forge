@@ -78,9 +78,29 @@ pub fn host_desktop_window_empty() HostDesktopWindow {
     << HostDesktopWindow{active: false, rgba_valid: false, pending_text: []string{}, pending_drops: []string{}, drop_hovering: false}
 }
 
+pub fn host_desktop_pixel_size(h &HostDesktopWindow, out_pw $&int, out_ph $&int) bool {
+    _ := h
+    *out_pw = fb_w()
+    *out_ph = fb_h()
+    << false
+}
+
+pub fn host_desktop_scale(h &HostDesktopWindow) f64 {
+    _ := h
+    << 1.0
+}
+
 pub fn host_desktop_pixel_scale(h &HostDesktopWindow) int {
     _ := h
     << 1
+}
+
+pub fn host_desktop_sync_raster(h &HostDesktopWindow, raster $&SwRaster, out_lw $&int, out_lh $&int) bool {
+    _ := h
+    _ := raster
+    *out_lw = fb_w()
+    *out_lh = fb_h()
+    << false
 }
 
 pub fn host_desktop_open(h $&HostDesktopWindow, title &string, w int, h_px int) bool {
@@ -389,6 +409,10 @@ pub fn platform_load_bg_image(path &string) BgImage {
 }
 
 pub fn platform_load_logo_image() BgImage {
+    << bg_image_empty()
+}
+
+pub fn platform_load_sponsor_qr_image() BgImage {
     << bg_image_empty()
 }
 

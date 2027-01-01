@@ -15,12 +15,12 @@ pub fn toolbar_zone_bounds(win_w int, zone int, out_x $&int, out_w $&int) {
         <<
     }
     if zone == 1 {
-        *out_x = win_w - 178
+        *out_x = win_w - 208
         *out_w = 94
         <<
     }
-    *out_x = win_w - 76
-    *out_w = 64
+    *out_x = win_w - 106
+    *out_w = 94
 }
 
 pub fn toolbar_btn_x(win_w int, bi int) int {
@@ -48,6 +48,88 @@ fn draw_quad_tile(raster $&plat.SwRaster, x int, y int, w int, h int, r int, mas
     if (mask & 8) == 0 { raster.fill_rect(x, y + h - er, er, er, fill) }
 }
 
+fn tile_seed_bg(raster $&plat.SwRaster, x0 int, y0 int, tw int, th_h int, sc int) []u32 {
+    $sw := tw * sc
+    $sh := th_h * sc
+    if sw <= 0 { sw = 1 }
+    if sh <= 0 { sh = 1 }
+    $buf := []u32{}
+    buf.resize_zero(sw * sh)
+    base := raster.pix_ptr() as usize
+    if base == usize(0) { << buf }
+    px0 := raster.px_x(x0)
+    py0 := raster.px_y(y0)
+    pw := fcore.max_i(1, raster.px_x(x0 + tw) - px0)
+    ph := fcore.max_i(1, raster.px_y(y0 + th_h) - py0)
+    unsafe {
+        for ly in 0:sh {
+            sy := fcore.clamp_i(py0 + (ly * ph) / sh, 0, raster.height - 1)
+            for lx in 0:sw {
+                sx := fcore.clamp_i(px0 + (lx * pw) / sw, 0, raster.width - 1)
+                buf[ly * sw + lx] = *((base + usize((sy * raster.width + sx) * 4)) as *raw u32)
+            }
+        }
+    }
+    << buf
+}
+
+fn tile_downsample_into(raster $&plat.SwRaster, buf &[]u32, sw int, sh int, x0 int, y0 int, tw int, th_h int) {
+    base := raster.pix_ptr() as usize
+    if base == usize(0) { << }
+    px0 := raster.px_x(x0)
+    py0 := raster.px_y(y0)
+    $pw := fcore.max_i(1, raster.px_x(x0 + tw) - px0)
+    $ph := fcore.max_i(1, raster.px_y(y0 + th_h) - py0)
+    if pw <= 0 { pw = 1 }
+    if ph <= 0 { ph = 1 }
+    raster.mark_dirty_rows(py0, py0 + ph)
+    unsafe {
+        for dy in 0:ph {
+            dst_y := py0 + dy
+            if dst_y >= 0 && dst_y < raster.height {
+                sy0 := (dy * sh) / ph
+                $sy1 := ((dy + 1) * sh) / ph
+                if sy1 <= sy0 { sy1 = fcore.min_i(sh, sy0 + 1) }
+                for dx in 0:pw {
+                    dst_x := px0 + dx
+                    if dst_x >= 0 && dst_x < raster.width {
+                        sx0 := (dx * sw) / pw
+                        $sx1 := ((dx + 1) * sw) / pw
+                        if sx1 <= sx0 { sx1 = fcore.min_i(sw, sx0 + 1) }
+                        $sr := 0
+                        $sg := 0
+                        $sb := 0
+                        $cnt := 0
+                        $sy := sy0
+                        while sy < sy1 {
+                            $sx := sx0
+                            while sx < sx1 {
+                                p := int(buf[sy * sw + sx])
+                                sr += (p >> 16) & 255
+                                sg += (p >> 8) & 255
+                                sb += p & 255
+                                cnt += 1
+                                sx += 1
+                            }
+                            sy += 1
+                        }
+                        if cnt > 0 {
+                            argb := u32(0xFF000000) | (u32(sr / cnt) << u32(16)) | (u32(sg / cnt) << u32(8)) | u32(sb / cnt)
+                            *((base + usize((dst_y * raster.width + dst_x) * 4)) as *raw u32) = argb
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn is_exact_2x(raster &plat.SwRaster) bool {
+    sx := raster.eff_scale_x()
+    sy := raster.eff_scale_y()
+    << sx >= 1.99 && sx <= 2.01 && sy >= 1.99 && sy <= 2.01
+}
+
 fn render_window_controls(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp) {
     th := &a.theme
     $x0 := 0
@@ -57,7 +139,7 @@ fn render_window_controls(raster $&plat.SwRaster, fonts $&frend.FontContext, a &
     plat.win_ctrl_cluster_bounds(&a.win_ctrl_policy, 0, 0, $&x0, $&y0, $&x1, $&y1)
     hov := a.hover_x >= x0 && a.hover_x <= x1 && a.hover_y >= y0 && a.hover_y <= y1
     wp := widgets.WindowControlPolicy{show_min: a.win_ctrl_policy.show_min, show_max: a.win_ctrl_policy.show_max, show_pin: a.win_ctrl_policy.show_pin}
-    raster.mark_dirty_rows(y0, y0 + 32)
+    raster.mark_dirty_rows(raster.px_y(y0), raster.px_y(y0 + 32))
     if !hov && a.logo_img.width == 0 {
         draw_quad_tile(raster, x0, y0, 32, 32, 8, 15, 0x121215)
         f_badge := "F"
@@ -70,8 +152,19 @@ fn render_window_controls(raster $&plat.SwRaster, fonts $&frend.FontContext, a &
         <<
     }
     base := raster.pix_ptr()
-    if (base as usize) != usize(0) {
+    if (base as usize) == usize(0) { << }
+    if !raster.is_scaled() {
         widgets.paint_window_controls_argb_ptr(base, raster.width, raster.height, raster.width, 1, x0, y0, th.is_dark, a.window_focused, hov, a.hover_x, a.hover_y, &wp, a.window_pinned, a.window_maximized, &a.logo_img.rgba, a.logo_img.width, a.logo_img.height)
+    } else if is_exact_2x(raster) {
+        widgets.paint_window_controls_argb_ptr(base, raster.width, raster.height, raster.width, 2, x0, y0, th.is_dark, a.window_focused, hov, a.hover_x, a.hover_y, &wp, a.window_pinned, a.window_maximized, &a.logo_img.rgba, a.logo_img.width, a.logo_img.height)
+    } else {
+        sc := fcore.sel_i(raster.eff_scale() <= 1.5, 2, 3)
+        $tmp := tile_seed_bg(raster, x0, y0, 32, 32, sc)
+        unsafe {
+            tbase := ($&tmp[0]) as *raw u32
+            widgets.paint_window_controls_argb_ptr(tbase, 32 * sc, 32 * sc, 32 * sc, sc, 0, 0, th.is_dark, a.window_focused, hov, a.hover_x - x0, a.hover_y - y0, &wp, a.window_pinned, a.window_maximized, &a.logo_img.rgba, a.logo_img.width, a.logo_img.height)
+        }
+        tile_downsample_into(raster, &tmp, 32 * sc, 32 * sc, x0, y0, 32, 32)
     }
 }
 
@@ -79,8 +172,20 @@ pub fn draw_modal_close_box(raster $&plat.SwRaster, th &fcore.EditorTheme, bx in
     _ := tl_r
     base := raster.pix_ptr()
     if (base as usize) == usize(0) { << }
-    raster.mark_dirty_rows(by, by + 22)
-    widgets.paint_modal_close_argb_ptr(base, raster.width, raster.height, raster.width, 1, bx, by, th.is_dark, hov)
+    raster.mark_dirty_rows(raster.px_y(by), raster.px_y(by + 22))
+    if !raster.is_scaled() {
+        widgets.paint_modal_close_argb_ptr(base, raster.width, raster.height, raster.width, 1, bx, by, th.is_dark, hov)
+    } else if is_exact_2x(raster) {
+        widgets.paint_modal_close_argb_ptr(base, raster.width, raster.height, raster.width, 2, bx, by, th.is_dark, hov)
+    } else {
+        sc := fcore.sel_i(raster.eff_scale() <= 1.5, 2, 3)
+        $tmp := tile_seed_bg(raster, bx, by, 22, 22, sc)
+        unsafe {
+            tbase := ($&tmp[0]) as *raw u32
+            widgets.paint_modal_close_argb_ptr(tbase, 22 * sc, 22 * sc, 22 * sc, sc, 0, 0, th.is_dark, hov)
+        }
+        tile_downsample_into(raster, &tmp, 22 * sc, 22 * sc, bx, by, 22, 22)
+    }
 }
 
 pub fn resolved_workspace_name(root_dir &string) string {
@@ -122,22 +227,22 @@ pub fn compute_statusbar_layout(fonts $&frend.FontContext, a &ForgeApp) Statusba
     left_s := pane.diag_summary + ""
 
     $rx := a.width - 10
-    ind_w := fonts.ui_text_width(11.0, &ind_s) + 14
+    ind_w := fonts.ui_text_width(12.0, &ind_s) + 14
     ind_x := rx - ind_w
     rx = ind_x - 9
-    eol_w := fonts.ui_text_width(11.0, &eol_s) + 14
+    eol_w := fonts.ui_text_width(12.0, &eol_s) + 14
     eol_x := rx - eol_w
     rx = eol_x - 9
-    enc_w := fonts.ui_text_width(11.0, &enc_s) + 14
+    enc_w := fonts.ui_text_width(12.0, &enc_s) + 14
     enc_x := rx - enc_w
     rx = enc_x - 9
-    lang_w := fonts.ui_text_width(11.0, &lang_s) + 14
+    lang_w := fonts.ui_text_width(12.0, &lang_s) + 14
     lang_x := rx - lang_w
     rx = lang_x - 9
-    pos_w := fonts.mono_text_width(10.5, &pos_s) + 16
+    pos_w := fonts.mono_text_width(11.5, &pos_s) + 16
     pos_x := rx - pos_w
     diag_max := fcore.max_i(80, pos_x - 20)
-    diag_w := fcore.min_i(fonts.ui_text_width(11.0, &left_s) + 34, diag_max)
+    diag_w := fcore.min_i(fonts.ui_text_width(12.0, &left_s) + 34, diag_max)
     << StatusbarLayout{
         diag: StatusbarSeg{x: 8, w: diag_w},
         pos: StatusbarSeg{x: pos_x, w: pos_w},
@@ -176,13 +281,13 @@ fn draw_tooltip(raster $&plat.SwRaster, fonts $&frend.FontContext, th &fcore.Edi
     if txt.len == 0 { << }
     bdr := fcore.effective_border_rgb(th)
     cr := fcore.clamp_i(th.corner_radius, 3, 7)
-    tw := fonts.ui_text_width(11.0, &txt) + 18
+    tw := fonts.ui_text_width(12.0, &txt) + 18
     th_h := 24
     tx := fcore.clamp_i(ax - tw / 2, 10, win_w - tw - 10)
     raster.fill_soft_shadow(tx, ay, tw, th_h, cr, 6, fcore.sel_i(th.is_dark, 90, 48))
     raster.fill_rounded_rect(tx, ay, tw, th_h, cr, th.elevated_bg)
     raster.draw_rounded_border(tx, ay, tw, th_h, cr, bdr)
-    _ := fonts.draw_ui_text_cy(raster, tx + 9, ay, th_h, 11.0, th.fg_rgb, 250, false, &txt, tx + 2, ay, tx + tw - 2, ay + th_h)
+    _ := fonts.draw_ui_text_cy(raster, tx + 9, ay, th_h, 12.0, th.fg_rgb, 250, false, &txt, tx + 2, ay, tx + tw - 2, ay + th_h)
 }
 
 fn render_toolbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp) {
@@ -227,7 +332,7 @@ fn render_toolbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
             dot_col := fcore.sel_i(is_act || is_hov, ldot, fcore.blend_rgb(ldot, th.elevated_bg, 175))
             raster.fill_circle_q8(tx + 12, 22, 18, dot_col, 255)
             tcol := fcore.sel_i(is_act, th.fg_rgb, th.muted_rgb)
-            _ := fonts.draw_ui_text_cy(raster, tx + 21, 8, 26, 11.0, tcol, 250, is_act, &label, tx + 18, 8, tx + tw - 22, 34)
+            _ := fonts.draw_ui_text_cy(raster, tx + 21, 8, 26, 12.0, tcol, 250, is_act, &label, tx + 18, 8, tx + tw - 22, 34)
             cl_hov := fcore.rect_contains(tx + tw - 21, 13, 18, 18, a.hover_x, a.hover_y)
             if a.panes[ti].doc.dirty && !cl_hov {
                 raster.fill_circle_q8(tx + tw - 12, 22, 20, th.accent_rgb, 255)
@@ -244,18 +349,18 @@ fn render_toolbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
         $cx := left_x
         chev_col := fcore.blend_rgb(th.muted_rgb, th.elevated_bg, 145)
         brand_ttl := fi18n.tr(a.locale, "forge.title")
-        cx = fonts.draw_ui_text_cy(raster, cx, 0, fcore.TITLEBAR_H, 12.5, th.fg_rgb, 255, true, &brand_ttl, left_x - 2, 0, clip_x1, fcore.TITLEBAR_H)
+        cx = fonts.draw_ui_text_cy(raster, cx, 0, fcore.TITLEBAR_H, 13.5, th.fg_rgb, 255, true, &brand_ttl, left_x - 2, 0, clip_x1, fcore.TITLEBAR_H)
         ws_name := resolved_workspace_name(&a.root_dir)
         if a.sidebar_open && ws_name.len > 0 && cx + 22 < clip_x1 {
             raster.draw_vec_chevron_right(cx + 8, 19, chev_col)
             cx += 20
-            cx = fonts.draw_ui_text_cy(raster, cx, 0, fcore.TITLEBAR_H, 12.0, th.muted_rgb, 228, false, &ws_name, cx, 0, clip_x1, fcore.TITLEBAR_H)
+            cx = fonts.draw_ui_text_cy(raster, cx, 0, fcore.TITLEBAR_H, 13.0, th.muted_rgb, 228, false, &ws_name, cx, 0, clip_x1, fcore.TITLEBAR_H)
         }
         if pi >= 0 && cx + 22 < clip_x1 {
             raster.draw_vec_chevron_right(cx + 8, 19, chev_col)
             cx += 20
             fname := a.panes[pi].doc.title + ""
-            cx = fonts.draw_ui_text_cy(raster, cx, 0, fcore.TITLEBAR_H, 12.0, th.fg_rgb, 248, true, &fname, cx, 0, clip_x1, fcore.TITLEBAR_H)
+            cx = fonts.draw_ui_text_cy(raster, cx, 0, fcore.TITLEBAR_H, 13.0, th.fg_rgb, 248, true, &fname, cx, 0, clip_x1, fcore.TITLEBAR_H)
             if a.panes[pi].doc.dirty && cx + 14 < clip_x1 {
                 raster.fill_circle(cx + 8, 22, 3, th.accent_rgb)
             }
@@ -266,7 +371,7 @@ fn render_toolbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
     inner_r := fcore.max_i(2, tray_r - 2)
     tray_bg := fcore.blend_rgb(th.canvas_bg, th.surface_bg, 125)
 
-    // Partitioned Functional Capsule Trays: [Save] [Find|Split|Explorer] [Palette|Settings]
+    // Partitioned Functional Capsule Trays: [Save] [Find|Split|Explorer] [Palette|Settings|About]
     for zi in 0:3 {
         $zx := 0
         $zw := 0
@@ -279,14 +384,14 @@ fn render_toolbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
     btn_active := [
         false,
         a.find_open, a.is_split(), a.sidebar_open,
-        a.palette_open, a.prefs_open
+        a.palette_open, a.prefs_open, a.about_modal_mode > 0
     ]
-    $btn_hov := [false, false, false, false, false, false]
+    $btn_hov := [false, false, false, false, false, false, false]
     for bi in 0:TOOLBAR_BTN_COUNT {
         bx := toolbar_btn_x(a.width, bi)
         btn_hov[bi] = fcore.rect_contains(bx, TOOLBAR_BTN_Y, TOOLBAR_BTN_W, TOOLBAR_BTN_H, a.hover_x, a.hover_y)
     }
-    div_pairs := [1, 2, 4]
+    div_pairs := [1, 2, 4, 5]
     for di in 0:div_pairs.len {
         bi := div_pairs[di]
         if !btn_active[bi] && !btn_active[bi + 1] && !btn_hov[bi] && !btn_hov[bi + 1] {
@@ -335,6 +440,7 @@ fn render_toolbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
             if bi == 1 { cp = frend.XI_FIND }
             else if bi == 4 { cp = frend.XI_TERMINAL }
             else if bi == 5 { cp = frend.XI_SETTINGS }
+            else if bi == 6 { cp = frend.XI_INFO }
             fonts.draw_icon_centered(raster, bx, TOOLBAR_BTN_Y, TOOLBAR_BTN_W, TOOLBAR_BTN_H, 12.5, fg, 255, cp, 0)
         }
     }
@@ -417,7 +523,7 @@ fn render_tab_strip(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeA
         dot_col := fcore.sel_i(is_act || is_hov, ldot, fcore.blend_rgb(ldot, th.surface_bg, 175))
         raster.fill_circle_q8(tx + 14, content_cy, 18, dot_col, 255)
         tcol := fcore.sel_i(is_act, th.fg_rgb, th.muted_rgb)
-        _ := fonts.draw_ui_text_cy(raster, tx + 23, content_cy - 15, 28, 11.5, tcol, 255, is_act, &label, tx + 20, tb_y, tx + tw - 26, tb_y + fcore.TABBAR_H)
+        _ := fonts.draw_ui_text_cy(raster, tx + 23, content_cy - 15, 28, 12.5, tcol, 255, is_act, &label, tx + 20, tb_y, tx + tw - 26, tb_y + fcore.TABBAR_H)
         close_cx := tx + tw - 14
         cl_hov := fcore.rect_contains(close_cx - 9, content_cy - 9, 18, 18, a.hover_x, a.hover_y)
         if a.panes[ti].doc.dirty && !cl_hov {
@@ -460,9 +566,9 @@ fn render_statusbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeA
         rdy := fi18n.tr(a.locale, "forge.status_ready")
         emp := fi18n.tr(a.locale, "forge.empty_status")
         raster.fill_circle(16, sb_y + 14, 3, fcore.blend_rgb(th.muted_rgb, th.elevated_bg, 110))
-        _ := fonts.draw_ui_text_cy(raster, 26, sb_y + 1, fcore.STATUSBAR_H - 1, 11.0, th.muted_rgb, 215, false, &rdy, 20, sb_y + 1, a.width / 2, a.height)
-        ew := fonts.ui_text_width(11.0, &emp)
-        _ := fonts.draw_ui_text_cy(raster, a.width - ew - 14, sb_y + 1, fcore.STATUSBAR_H - 1, 11.0, th.muted_rgb, 210, false, &emp, a.width / 2, sb_y + 1, a.width - 8, a.height)
+        _ := fonts.draw_ui_text_cy(raster, 26, sb_y + 1, fcore.STATUSBAR_H - 1, 12.0, th.muted_rgb, 215, false, &rdy, 20, sb_y + 1, a.width / 2, a.height)
+        ew := fonts.ui_text_width(12.0, &emp)
+        _ := fonts.draw_ui_text_cy(raster, a.width - ew - 14, sb_y + 1, fcore.STATUSBAR_H - 1, 12.0, th.muted_rgb, 210, false, &emp, a.width / 2, sb_y + 1, a.width - 8, a.height)
         <<
     }
     pane := &a.panes[pi]
@@ -475,7 +581,7 @@ fn render_statusbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeA
     raster.fill_circle(lay.diag.x + 9, sb_y + 14, 3, d_rgb)
     left_s := pane.diag_summary + ""
     left_fg := fcore.sel_i(!pane.diag_ok, th.diag_err_rgb, th.muted_rgb)
-    _ := fonts.draw_ui_text_cy(raster, lay.diag.x + 21, sb_y + 1, fcore.STATUSBAR_H - 1, 11.0, left_fg, 245, !pane.diag_ok, &left_s, lay.diag.x + 19, sb_y + 1, lay.diag.x + lay.diag.w - 4, a.height)
+    _ := fonts.draw_ui_text_cy(raster, lay.diag.x + 21, sb_y + 1, fcore.STATUSBAR_H - 1, 12.0, left_fg, 245, !pane.diag_ok, &left_s, lay.diag.x + 19, sb_y + 1, lay.diag.x + lay.diag.w - 4, a.height)
 
     div_c := fcore.blend_rgb(bdr, th.elevated_bg, 150)
     pos_s := format_status_pos(a, pane)
@@ -489,7 +595,7 @@ fn render_statusbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeA
         tip = fi18n.tr(a.locale, "forge.sb_hint_goto")
         tip_ax = lay.pos.x + lay.pos.w / 2
     }
-    _ := fonts.draw_mono_text_cy(raster, lay.pos.x + 8, sb_y + 1, fcore.STATUSBAR_H - 1, 10.5, fcore.sel_i(pos_hov, th.fg_rgb, th.muted_rgb), 240, false, &pos_s, lay.pos.x + 2, sb_y + 1, lay.pos.x + lay.pos.w - 2, a.height)
+    _ := fonts.draw_mono_text_cy(raster, lay.pos.x + 8, sb_y + 1, fcore.STATUSBAR_H - 1, 11.5, fcore.sel_i(pos_hov, th.fg_rgb, th.muted_rgb), 240, false, &pos_s, lay.pos.x + 2, sb_y + 1, lay.pos.x + lay.pos.w - 2, a.height)
     raster.fill_rect(lay.pos.x + lay.pos.w + 4, sb_y + 8, 1, 12, div_c)
 
     lang_hov := draw_sb_pill_bg(raster, th, lay.lang, sb_y, a.hover_x, a.hover_y)
@@ -497,7 +603,7 @@ fn render_statusbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeA
         tip = fi18n.tr(a.locale, "forge.sb_hint_lang")
         tip_ax = lay.lang.x + lay.lang.w / 2
     }
-    _ := fonts.draw_ui_text_cy(raster, lay.lang.x + 7, sb_y + 1, fcore.STATUSBAR_H - 1, 11.0, fcore.sel_i(lang_hov, th.fg_rgb, th.muted_rgb), 240, false, &lang_s, lay.lang.x + 2, sb_y + 1, lay.lang.x + lay.lang.w - 2, a.height)
+    _ := fonts.draw_ui_text_cy(raster, lay.lang.x + 7, sb_y + 1, fcore.STATUSBAR_H - 1, 12.0, fcore.sel_i(lang_hov, th.fg_rgb, th.muted_rgb), 240, false, &lang_s, lay.lang.x + 2, sb_y + 1, lay.lang.x + lay.lang.w - 2, a.height)
     raster.fill_rect(lay.lang.x + lay.lang.w + 4, sb_y + 8, 1, 12, div_c)
 
     enc_hov := draw_sb_pill_bg(raster, th, lay.enc, sb_y, a.hover_x, a.hover_y)
@@ -505,7 +611,7 @@ fn render_statusbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeA
         tip = fi18n.tr(a.locale, "forge.sb_hint_enc")
         tip_ax = lay.enc.x + lay.enc.w / 2
     }
-    _ := fonts.draw_ui_text_cy(raster, lay.enc.x + 7, sb_y + 1, fcore.STATUSBAR_H - 1, 11.0, fcore.sel_i(enc_hov, th.fg_rgb, th.muted_rgb), 240, false, &enc_s, lay.enc.x + 2, sb_y + 1, lay.enc.x + lay.enc.w - 2, a.height)
+    _ := fonts.draw_ui_text_cy(raster, lay.enc.x + 7, sb_y + 1, fcore.STATUSBAR_H - 1, 12.0, fcore.sel_i(enc_hov, th.fg_rgb, th.muted_rgb), 240, false, &enc_s, lay.enc.x + 2, sb_y + 1, lay.enc.x + lay.enc.w - 2, a.height)
     raster.fill_rect(lay.enc.x + lay.enc.w + 4, sb_y + 8, 1, 12, div_c)
 
     eol_hov := draw_sb_pill_bg(raster, th, lay.eol, sb_y, a.hover_x, a.hover_y)
@@ -513,7 +619,7 @@ fn render_statusbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeA
         tip = fi18n.tr(a.locale, "forge.sb_hint_eol")
         tip_ax = lay.eol.x + lay.eol.w / 2
     }
-    _ := fonts.draw_ui_text_cy(raster, lay.eol.x + 7, sb_y + 1, fcore.STATUSBAR_H - 1, 11.0, fcore.sel_i(eol_hov, th.fg_rgb, th.muted_rgb), 240, false, &eol_s, lay.eol.x + 2, sb_y + 1, lay.eol.x + lay.eol.w - 2, a.height)
+    _ := fonts.draw_ui_text_cy(raster, lay.eol.x + 7, sb_y + 1, fcore.STATUSBAR_H - 1, 12.0, fcore.sel_i(eol_hov, th.fg_rgb, th.muted_rgb), 240, false, &eol_s, lay.eol.x + 2, sb_y + 1, lay.eol.x + lay.eol.w - 2, a.height)
     raster.fill_rect(lay.eol.x + lay.eol.w + 4, sb_y + 8, 1, 12, div_c)
 
     ind_hov := draw_sb_pill_bg(raster, th, lay.indent, sb_y, a.hover_x, a.hover_y)
@@ -521,7 +627,7 @@ fn render_statusbar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeA
         tip = fi18n.tr(a.locale, "forge.sb_hint_indent")
         tip_ax = lay.indent.x + lay.indent.w / 2
     }
-    _ := fonts.draw_ui_text_cy(raster, lay.indent.x + 7, sb_y + 1, fcore.STATUSBAR_H - 1, 11.0, fcore.sel_i(ind_hov, th.fg_rgb, th.muted_rgb), 240, false, &ind_s, lay.indent.x + 2, sb_y + 1, lay.indent.x + lay.indent.w - 2, a.height)
+    _ := fonts.draw_ui_text_cy(raster, lay.indent.x + 7, sb_y + 1, fcore.STATUSBAR_H - 1, 12.0, fcore.sel_i(ind_hov, th.fg_rgb, th.muted_rgb), 240, false, &ind_s, lay.indent.x + 2, sb_y + 1, lay.indent.x + lay.indent.w - 2, a.height)
 
     if tip.len > 0 {
         draw_tooltip(raster, fonts, th, tip_ax, sb_y - 30, tip, a.width)

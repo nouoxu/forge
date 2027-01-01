@@ -227,16 +227,67 @@ fn hd_win_pointer_state(w &window.Window) events.PointerState {
     }
 }
 
-pub fn host_desktop_pixel_scale(h &HostDesktopWindow) int {
-    if !h.active || h.wins.len == 0 { << 1 }
+pub fn host_desktop_pixel_size(h &HostDesktopWindow, out_pw $&int, out_ph $&int) bool {
+    if !h.active || h.wins.len == 0 { << false }
     st := h.wins[0].state() >>> (err) {
         _ := err
-        << 1
+        << false
     }
-    if st.width > 0 && st.height > 0 && st.pixel_width == st.width * 2 && st.pixel_height == st.height * 2 {
-        << 2
+    $pw := st.pixel_width
+    $ph := st.pixel_height
+    if pw <= 0 || ph <= 0 {
+        pw = st.width
+        ph = st.height
     }
-    << 1
+    if pw <= 0 || ph <= 0 { << false }
+    *out_pw = fcore.clamp_i(pw, 320, 8192)
+    *out_ph = fcore.clamp_i(ph, 200, 8192)
+    << true
+}
+
+pub fn host_desktop_scale(h &HostDesktopWindow) f64 {
+    if !h.active || h.wins.len == 0 { << 1.0 }
+    st := h.wins[0].state() >>> (err) {
+        _ := err
+        << 1.0
+    }
+    if st.width <= 0 || st.height <= 0 || st.pixel_width <= 0 || st.pixel_height <= 0 { << 1.0 }
+    sx := f64(st.pixel_width) / f64(st.width)
+    sy := f64(st.pixel_height) / f64(st.height)
+    sc := (sx + sy) * 0.5
+    if sc < 0.75 { << 1.0 }
+    if sc > 4.0 { << 4.0 }
+    << sc
+}
+
+pub fn host_desktop_pixel_scale(h &HostDesktopWindow) int {
+    sc := host_desktop_scale(h)
+    << fcore.clamp_i(int(sc + 0.25), 1, 2)
+}
+
+pub fn host_desktop_sync_raster(h &HostDesktopWindow, raster $&SwRaster, out_lw $&int, out_lh $&int) bool {
+    if !h.active || h.wins.len == 0 { << false }
+    st := h.wins[0].state() >>> (err) {
+        _ := err
+        << false
+    }
+    if st.width <= 0 || st.height <= 0 { << false }
+    lw := fcore.clamp_i(st.width, 320, 8192)
+    lh := fcore.clamp_i(st.height, 200, 8192)
+    $pw := st.pixel_width
+    $ph := st.pixel_height
+    if pw <= 0 || ph <= 0 {
+        pw = lw
+        ph = lh
+    }
+    pw = fcore.clamp_i(pw, 320, 8192)
+    ph = fcore.clamp_i(ph, 200, 8192)
+    *out_lw = lw
+    *out_lh = lh
+    set_fb_size(lw, lh)
+    set_fb_dpr(fcore.clamp_i(int(((f64(pw) / f64(lw)) + (f64(ph) / f64(lh))) * 0.5 + 0.25), 1, 2))
+    raster.ensure_size_scaled(lw, lh, pw, ph)
+    << true
 }
 
 pub fn host_desktop_open(h $&HostDesktopWindow, title &string, w int, h_px int) bool {
@@ -271,10 +322,18 @@ pub fn host_desktop_open(h $&HostDesktopWindow, title &string, w int, h_px int) 
     h.wheel_acc_x = 0.0
     h.wheel_acc_y = 0.0
     h.active = true
-    set_fb_size(w, h_px)
-    sc0 := host_desktop_pixel_scale(h)
-    set_fb_dpr(sc0)
-    h.rgba.resize_zero(w * h_px * sc0 * sc0 * 4)
+    $lw := w
+    $lh := h_px
+    $pw := w
+    $ph := h_px
+    _ := host_desktop_window_size(h, $&lw, $&lh)
+    if !host_desktop_pixel_size(h, $&pw, $&ph) {
+        pw = lw
+        ph = lh
+    }
+    set_fb_size(lw, lh)
+    set_fb_dpr(host_desktop_pixel_scale(h))
+    h.rgba.resize_zero(pw * ph * 4)
     _ := host_gpu_init($&h.gpu, &h.wins[0])
     host_drop_attach()
     << true
@@ -392,22 +451,9 @@ pub fn host_desktop_close(h $&HostDesktopWindow) {
 
 pub fn host_desktop_present_rows(h $&HostDesktopWindow, raster $&SwRaster, src_y0 int, src_y1 int) {
     if !h.active || h.wins.len == 0 { << }
-    st := h.wins[0].state() >>> (err) {
-        _ := err
-        <<
-    }
-    $pw := st.pixel_width
-    $ph := st.pixel_height
-    if pw <= 0 || ph <= 0 {
-        pw = st.width
-        ph = st.height
-    }
-    sw := raster.width
-    sh := raster.height
-    if pw <= 0 || ph <= 0 || sw <= 0 || sh <= 0 { << }
-    use_2x := (pw == sw * 2 && ph == sh * 2)
-    out_w := fcore.sel_i(use_2x, pw, sw)
-    out_h := fcore.sel_i(use_2x, ph, sh)
+    out_w := raster.width
+    out_h := raster.height
+    if out_w <= 0 || out_h <= 0 { << }
     need := out_w * out_h * 4
     $need_full := !h.rgba_valid
     if h.rgba.len != need {
@@ -415,11 +461,10 @@ pub fn host_desktop_present_rows(h $&HostDesktopWindow, raster $&SwRaster, src_y
         need_full = true
     }
     $sy0 := 0
-    $sy1 := sh
+    $sy1 := out_h
     if !need_full {
-        dpr := fb_dpr()
-        sy0 = fcore.clamp_i(src_y0 * dpr, 0, sh)
-        sy1 = fcore.clamp_i(src_y1 * dpr, 0, sh)
+        sy0 = fcore.clamp_i(src_y0, 0, out_h)
+        sy1 = fcore.clamp_i(src_y1, 0, out_h)
         if sy0 >= sy1 {
             if !host_gpu_present_rgba($&h.gpu, &h.rgba, out_w, out_h) {
                 hd_win_present(&h.wins[0], &h.rgba, out_w, out_h)
@@ -432,40 +477,18 @@ pub fn host_desktop_present_rows(h $&HostDesktopWindow, raster $&SwRaster, src_y
         dst_u := usize(*((&h.rgba) as *raw u64))
         if dst_u == usize(0) { << }
         src_u := base as usize
-        if use_2x {
-            drow := usize(out_w * 4)
-            $sy := sy0
-            while sy < sy1 {
-                $sp := src_u + usize(sy * sw * 4)
-                $dp0 := dst_u + usize((sy * 2) * out_w * 4)
-                $dp1 := dp0 + drow
-                end_sp := sp + usize(sw * 4)
-                while sp < end_sp {
-                    px := *(sp as *raw u32)
-                    abgr := u32(0xFF000000) | ((px & u32(0x00FF0000)) >> u32(16)) | (px & u32(0x0000FF00)) | ((px & u32(0x000000FF)) << u32(16))
-                    pair := (u64(abgr) << u64(32)) | u64(abgr)
-                    *(dp0 as *raw u64) = pair
-                    *(dp1 as *raw u64) = pair
-                    sp += usize(4)
-                    dp0 += usize(8)
-                    dp1 += usize(8)
-                }
-                sy += 1
+        $sy := sy0
+        while sy < sy1 {
+            $sp := src_u + usize(sy * out_w * 4)
+            $dp := dst_u + usize(sy * out_w * 4)
+            end_sp := sp + usize(out_w * 4)
+            while sp < end_sp {
+                px := *(sp as *raw u32)
+                *(dp as *raw u32) = u32(0xFF000000) | ((px & u32(0x00FF0000)) >> u32(16)) | (px & u32(0x0000FF00)) | ((px & u32(0x000000FF)) << u32(16))
+                sp += usize(4)
+                dp += usize(4)
             }
-        } else {
-            $sy := sy0
-            while sy < sy1 {
-                $sp := src_u + usize(sy * sw * 4)
-                $dp := dst_u + usize(sy * sw * 4)
-                end_sp := sp + usize(sw * 4)
-                while sp < end_sp {
-                    px := *(sp as *raw u32)
-                    *(dp as *raw u32) = u32(0xFF000000) | ((px & u32(0x00FF0000)) >> u32(16)) | (px & u32(0x0000FF00)) | ((px & u32(0x000000FF)) << u32(16))
-                    sp += usize(4)
-                    dp += usize(4)
-                }
-                sy += 1
-            }
+            sy += 1
         }
         h.rgba_valid = true
     }

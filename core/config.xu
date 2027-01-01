@@ -26,6 +26,7 @@ pub struct ForgeConfig {
     pub active_profile string
     pub theme_name string
     pub font_family string
+    pub ui_font_family string
     pub font_size int
     pub line_height_pct int
     pub chrome_style int
@@ -67,12 +68,12 @@ pub fn default_profiles() []UiProfile {
     << [
         UiProfile{
             name: "default", theme_name: "obsidian-dark", chrome_style: CHROME_FULL,
-            font_size: 14, line_height_pct: 125, show_sidebar: false, show_minimap: true,
+            font_size: 15, line_height_pct: 130, show_sidebar: false, show_minimap: true,
             cursor_shape: CURSOR_BAR
         },
         UiProfile{
             name: "coding", theme_name: "obsidian-dark", chrome_style: CHROME_COMPACT,
-            font_size: 14, line_height_pct: 125, show_sidebar: true, show_minimap: true,
+            font_size: 15, line_height_pct: 130, show_sidebar: true, show_minimap: true,
             cursor_shape: CURSOR_BAR
         },
         UiProfile{
@@ -93,8 +94,9 @@ pub fn config_default() ForgeConfig {
         active_profile: "default",
         theme_name: "obsidian-dark",
         font_family: "JetBrains Mono",
-        font_size: 14,
-        line_height_pct: 125,
+        ui_font_family: "",
+        font_size: 15,
+        line_height_pct: 130,
         chrome_style: CHROME_FULL,
         tab_bar_mode: TABBAR_AUTO,
         show_statusbar: true,
@@ -308,8 +310,8 @@ pub fn parse_config_xun(raw &string) ForgeConfig {
         if cur_prof >= 0 {
             if key == "theme" { cfg.profiles[cur_prof].theme_name = vlow }
             else if key == "chrome_style" { cfg.profiles[cur_prof].chrome_style = parse_chrome_style(&vlow) }
-            else if key == "font_size" { cfg.profiles[cur_prof].font_size = clamp_i(parse_int_def(&val, 14), 10, 36) }
-            else if key == "line_height_pct" { cfg.profiles[cur_prof].line_height_pct = clamp_i(parse_int_def(&val, 125), 95, 200) }
+            else if key == "font_size" { cfg.profiles[cur_prof].font_size = clamp_i(parse_int_def(&val, 15), 10, 36) }
+            else if key == "line_height_pct" { cfg.profiles[cur_prof].line_height_pct = clamp_i(parse_int_def(&val, 130), 95, 200) }
             else if key == "show_sidebar" { cfg.profiles[cur_prof].show_sidebar = parse_bool_val(&vlow, true) }
             else if key == "show_minimap" { cfg.profiles[cur_prof].show_minimap = parse_bool_val(&vlow, true) }
             else if key == "cursor_shape" { cfg.profiles[cur_prof].cursor_shape = parse_cursor_shape(&vlow) }
@@ -321,12 +323,13 @@ pub fn parse_config_xun(raw &string) ForgeConfig {
         }
         else if key == "profile" { cfg.active_profile = vlow }
         else if key == "font_family" { if val.len > 0 { cfg.font_family = val } }
+        else if key == "ui_font_family" { cfg.ui_font_family = val + "" }
         else if key == "font_size" {
-            cfg.font_size = clamp_i(parse_int_def(&val, 14), 10, 36)
+            cfg.font_size = clamp_i(parse_int_def(&val, 15), 10, 36)
             set_font_size = true
         }
         else if key == "line_height_pct" {
-            cfg.line_height_pct = clamp_i(parse_int_def(&val, 125), 95, 200)
+            cfg.line_height_pct = clamp_i(parse_int_def(&val, 130), 95, 200)
             set_lh = true
         }
         else if key == "chrome_style" {
@@ -489,6 +492,7 @@ pub fn serialize_config_xun(cfg &ForgeConfig) string {
         o = o + "profile = \"" + cfg.active_profile + "\"\n"
     }
     o = o + "font_family = \"" + cfg.font_family + "\"\n"
+    if cfg.ui_font_family.len > 0 { o = o + "ui_font_family = \"" + cfg.ui_font_family + "\"\n" }
     o = o + "font_size = " + str(cfg.font_size) + "\n"
     o = o + "line_height_pct = " + str(cfg.line_height_pct) + "\n"
     o = o + "chrome_style = \"" + chrome_style_name(cfg.chrome_style) + "\"\n"

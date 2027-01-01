@@ -27,6 +27,8 @@ pub struct PrefsEditorWidgetHost {
     pub btn_lh_dn int
     pub btn_lh_up int
     pub seg_lh int
+    pub btn_code_font int
+    pub btn_ui_font int
     pub lbl_ed_val int
     pub btn_tab_dn int
     pub btn_tab_up int
@@ -56,6 +58,7 @@ pub fn prefs_editor_widget_host_new() PrefsEditorWidgetHost {
         cache: frend.forge_widget_cache_new(),
         seg_prof: 0, seg_chrome: 0, seg_tabbar: 0, seg_side: 0,
         lbl_font_val: 0, btn_font_dn: 0, btn_font_up: 0, btn_lh_dn: 0, btn_lh_up: 0, seg_lh: 0,
+        btn_code_font: 0, btn_ui_font: 0,
         lbl_ed_val: 0, btn_tab_dn: 0, btn_tab_up: 0, seg_tab_preset: 0, seg_indent: 0, seg_cursor: 0,
         chk_blink: 0, chk_linenum: 0, chk_relnum: 0, chk_minimap: 0, chk_guides: 0, chk_status: 0,
         chk_wrap: 0, chk_pairs: 0, chk_autoind: 0, chk_trimws: 0, chk_finalnl: 0,
@@ -78,7 +81,7 @@ fn patch_compact_checkbox(s $&widgets.Screen, id int, th &fcore.EditorTheme, rad
     p.border_width = 1.0
     p.radius = rad
     p.padding = layout.Insets{left: 4.0, top: 2.0, right: 4.0, bottom: 2.0}
-    p.font_size = 10.5
+    p.font_size = 11.5
     p.min_width = 36.0
     p.min_height = 22.0
     p.gap = 4.0
@@ -95,8 +98,8 @@ fn prefs_editor_profile_idx(cfg &fcore.ForgeConfig) int {
 }
 
 fn prefs_editor_lh_idx(pct int) int {
-    if pct == 110 { << 0 }
-    if pct == 125 { << 1 }
+    if pct == 115 { << 0 }
+    if pct == 130 { << 1 }
     if pct == 145 { << 2 }
     << -1
 }
@@ -174,11 +177,12 @@ fn prefs_editor_ensure_built(app $&ForgeApp, pw int, body_h int, ph int) {
 
         d2 := w_divider($&s)
         frend.patch_hairline_divider($&s, d2, th, div_c)
-        w_place($&s, d2, lx, 132.0, bw, 1.0)
+        w_place($&s, d2, lx, 130.0, bw, 1.0)
 
-        // 3. Font Size & Line Height
-        _ := w_label($&s, fi18n.tr(loc, "forge.lbl_font"), 11.5, false, 600, th.fg_rgb, 0.0, lx, 138.0, bw - 120.0, 18.0)
-        h.lbl_font_val = w_label($&s, "", 10.5, true, 400, th.muted_rgb, 1.0, lx + bw - 120.0, 138.0, 120.0, 18.0)
+        // 3. Font Size, Line Height & System Font Pickers
+        half_w := (bw_i - 8) / 2
+        _ := w_label($&s, fi18n.tr(loc, "forge.lbl_font"), 11.5, false, 600, th.fg_rgb, 0.0, lx, 133.0, bw - 120.0, 17.0)
+        h.lbl_font_val = w_label($&s, "", 11.0, true, 400, th.muted_rgb, 1.0, lx + bw - 124.0, 133.0, 120.0, 17.0)
         h.btn_font_dn = w_btn($&s, "A-")
         frend.patch_tonal_btn($&s, h.btn_font_dn, th, btn_r)
         w_place($&s, h.btn_font_dn, lx, f64(PREFS_FONT_Y), 56.0, 24.0)
@@ -191,18 +195,24 @@ fn prefs_editor_ensure_built(app $&ForgeApp, pw int, body_h int, ph int) {
         h.btn_lh_up = w_btn($&s, "+5%")
         frend.patch_tonal_btn($&s, h.btn_lh_up, th, btn_r)
         w_place($&s, h.btn_lh_up, lx + 180.0, f64(PREFS_FONT_Y), 48.0, 24.0)
-        lh_lbls := ["110%", "125%", "145%"]
+        lh_lbls := ["115%", "130%", "145%"]
         h.seg_lh = w_segmented($&s, &lh_lbls, prefs_editor_lh_idx(app.cfg.line_height_pct))
         frend.patch_seg_control($&s, h.seg_lh, th, btn_r)
         w_place($&s, h.seg_lh, lx + 236.0, f64(PREFS_FONT_Y), bw - 236.0, 24.0)
+        h.btn_code_font = w_btn($&s, "")
+        frend.patch_tonal_btn($&s, h.btn_code_font, th, btn_r)
+        w_place($&s, h.btn_code_font, lx, f64(PREFS_FONT_FAM_Y), f64(half_w), 24.0)
+        h.btn_ui_font = w_btn($&s, "")
+        frend.patch_tonal_btn($&s, h.btn_ui_font, th, btn_r)
+        w_place($&s, h.btn_ui_font, lx + f64(half_w + 8), f64(PREFS_FONT_FAM_Y), f64(bw_i - half_w - 8), 24.0)
 
         d3 := w_divider($&s)
         frend.patch_hairline_divider($&s, d3, th, div_c)
-        w_place($&s, d3, lx, 187.0, bw, 1.0)
+        w_place($&s, d3, lx, 212.0, bw, 1.0)
 
         // 4. Tab Size & Cursor
-        _ := w_label($&s, fi18n.tr(loc, "forge.lbl_editor"), 11.5, false, 600, th.fg_rgb, 0.0, lx, 192.0, bw - 130.0, 18.0)
-        h.lbl_ed_val = w_label($&s, "", 10.5, true, 400, th.muted_rgb, 1.0, lx + bw - 130.0, 192.0, 130.0, 18.0)
+        _ := w_label($&s, fi18n.tr(loc, "forge.lbl_editor"), 11.5, false, 600, th.fg_rgb, 0.0, lx, 216.0, bw - 130.0, 18.0)
+        h.lbl_ed_val = w_label($&s, "", 11.0, true, 400, th.muted_rgb, 1.0, lx + bw - 134.0, 216.0, 130.0, 18.0)
         h.btn_tab_dn = w_btn($&s, "-")
         frend.patch_tonal_btn($&s, h.btn_tab_dn, th, btn_r)
         w_place($&s, h.btn_tab_dn, lx, f64(PREFS_TAB_Y), 38.0, 24.0)
@@ -228,51 +238,50 @@ fn prefs_editor_ensure_built(app $&ForgeApp, pw int, body_h int, ph int) {
 
         d4 := w_divider($&s)
         frend.patch_hairline_divider($&s, d4, th, div_c)
-        w_place($&s, d4, lx, 269.0, bw, 1.0)
+        w_place($&s, d4, lx, 293.0, bw, 1.0)
 
         // 5. View & Editing Toggles (exact hit-test coordinates preserved)
-        _ := w_label($&s, fi18n.tr(loc, "forge.lbl_views"), 11.5, false, 600, th.fg_rgb, 0.0, lx, 274.0, bw, 18.0)
-        half_w := (bw_i - 8) / 2
+        _ := w_label($&s, fi18n.tr(loc, "forge.lbl_views"), 11.5, false, 600, th.fg_rgb, 0.0, lx, 297.0, bw, 17.0)
         h.chk_linenum = w_checkbox($&s, fi18n.tr(loc, "forge.vw_linenum"), app.cfg.show_line_numbers)
         patch_compact_checkbox($&s, h.chk_linenum, th, btn_r)
-        w_place($&s, h.chk_linenum, lx, f64(PREFS_VIEW1_Y), 126.0, 24.0)
+        w_place($&s, h.chk_linenum, lx, f64(PREFS_VIEW1_Y), 126.0, 22.0)
         h.chk_relnum = w_checkbox($&s, fi18n.tr(loc, "forge.vw_relnum"), app.cfg.relative_line_numbers)
         patch_compact_checkbox($&s, h.chk_relnum, th, btn_r)
-        w_place($&s, h.chk_relnum, lx + 134.0, f64(PREFS_VIEW1_Y), 126.0, 24.0)
+        w_place($&s, h.chk_relnum, lx + 134.0, f64(PREFS_VIEW1_Y), 126.0, 22.0)
         h.chk_minimap = w_checkbox($&s, fi18n.tr(loc, "forge.vw_minimap"), app.cfg.show_minimap)
         patch_compact_checkbox($&s, h.chk_minimap, th, btn_r)
-        w_place($&s, h.chk_minimap, lx + 268.0, f64(PREFS_VIEW1_Y), f64(bw_i - 268), 24.0)
+        w_place($&s, h.chk_minimap, lx + 268.0, f64(PREFS_VIEW1_Y), f64(bw_i - 268), 22.0)
 
         h.chk_guides = w_checkbox($&s, fi18n.tr(loc, "forge.vw_guides"), app.cfg.show_indent_guides)
         patch_compact_checkbox($&s, h.chk_guides, th, btn_r)
-        w_place($&s, h.chk_guides, lx, f64(PREFS_VIEW2_Y), 126.0, 24.0)
+        w_place($&s, h.chk_guides, lx, f64(PREFS_VIEW2_Y), 126.0, 22.0)
         h.chk_status = w_checkbox($&s, fi18n.tr(loc, "forge.vw_status"), app.cfg.show_statusbar)
         patch_compact_checkbox($&s, h.chk_status, th, btn_r)
-        w_place($&s, h.chk_status, lx + 134.0, f64(PREFS_VIEW2_Y), 126.0, 24.0)
+        w_place($&s, h.chk_status, lx + 134.0, f64(PREFS_VIEW2_Y), 126.0, 22.0)
         h.chk_wrap = w_checkbox($&s, fi18n.tr(loc, "forge.vw_wrap"), app.cfg.word_wrap)
         patch_compact_checkbox($&s, h.chk_wrap, th, btn_r)
-        w_place($&s, h.chk_wrap, lx + 268.0, f64(PREFS_VIEW2_Y), f64(bw_i - 268), 24.0)
+        w_place($&s, h.chk_wrap, lx + 268.0, f64(PREFS_VIEW2_Y), f64(bw_i - 268), 22.0)
 
         h.chk_pairs = w_checkbox($&s, fi18n.tr(loc, "forge.vw_pairs"), app.cfg.auto_close_pairs)
         patch_compact_checkbox($&s, h.chk_pairs, th, btn_r)
-        w_place($&s, h.chk_pairs, lx, f64(PREFS_VIEW3_Y), f64(half_w), 24.0)
+        w_place($&s, h.chk_pairs, lx, f64(PREFS_VIEW3_Y), f64(half_w), 22.0)
         h.chk_autoind = w_checkbox($&s, fi18n.tr(loc, "forge.vw_autoind"), app.cfg.auto_indent)
         patch_compact_checkbox($&s, h.chk_autoind, th, btn_r)
-        w_place($&s, h.chk_autoind, lx + f64(half_w + 8), f64(PREFS_VIEW3_Y), f64(bw_i - half_w - 8), 24.0)
+        w_place($&s, h.chk_autoind, lx + f64(half_w + 8), f64(PREFS_VIEW3_Y), f64(bw_i - half_w - 8), 22.0)
 
         h.chk_trimws = w_checkbox($&s, fi18n.tr(loc, "forge.vw_trimws"), app.cfg.trim_trailing_whitespace)
         patch_compact_checkbox($&s, h.chk_trimws, th, btn_r)
-        w_place($&s, h.chk_trimws, lx, f64(PREFS_VIEW4_Y), f64(half_w), 24.0)
+        w_place($&s, h.chk_trimws, lx, f64(PREFS_VIEW4_Y), f64(half_w), 22.0)
         h.chk_finalnl = w_checkbox($&s, fi18n.tr(loc, "forge.vw_finalnl"), app.cfg.final_newline)
         patch_compact_checkbox($&s, h.chk_finalnl, th, btn_r)
-        w_place($&s, h.chk_finalnl, lx + f64(half_w + 8), f64(PREFS_VIEW4_Y), f64(bw_i - half_w - 8), 24.0)
+        w_place($&s, h.chk_finalnl, lx + f64(half_w + 8), f64(PREFS_VIEW4_Y), f64(bw_i - half_w - 8), 22.0)
 
         d5 := w_divider($&s)
         frend.patch_hairline_divider($&s, d5, th, div_c)
-        w_place($&s, d5, lx, 406.0, bw, 1.0)
+        w_place($&s, d5, lx, 420.0, bw, 1.0)
 
         // 6. Language
-        _ := w_label($&s, fi18n.tr(loc, "forge.lbl_locale"), 11.5, false, 600, th.fg_rgb, 0.0, lx, 410.0, bw, 18.0)
+        _ := w_label($&s, fi18n.tr(loc, "forge.lbl_locale"), 11.5, false, 600, th.fg_rgb, 0.0, lx, 424.0, bw, 17.0)
         loc_lbls := ["简体中文", "English", "日本語"]
         h.seg_locale = w_segmented($&s, &loc_lbls, prefs_editor_loc_idx(loc))
         frend.patch_seg_control($&s, h.seg_locale, th, btn_r)
@@ -305,6 +314,10 @@ fn prefs_editor_ensure_built(app $&ForgeApp, pw int, body_h int, ph int) {
     w_set_sel(s, h.seg_side, fcore.sel_i(app.cfg.sidebar_right, 1, 0))
     w_set_text(s, h.lbl_font_val, str(app.cfg.font_size) + "px · " + str(app.cfg.line_height_pct) + "%")
     w_set_sel(s, h.seg_lh, prefs_editor_lh_idx(app.cfg.line_height_pct))
+    code_nm := fcore.sel_s(app.cfg.mono_font_path.len > 0, app.cfg.font_family + "", fi18n.tr(app.locale, "forge.font_builtin"))
+    ui_nm := fcore.sel_s(app.cfg.ui_font_path.len > 0, fcore.sel_s(app.cfg.ui_font_family.len > 0, app.cfg.ui_font_family + "", fcore.path_basename(&app.cfg.ui_font_path)), fi18n.tr(app.locale, "forge.font_builtin"))
+    w_set_text(s, h.btn_code_font, fi18n.tr(app.locale, "forge.font_code_short") + ": " + code_nm)
+    w_set_text(s, h.btn_ui_font, fi18n.tr(app.locale, "forge.font_ui_short") + ": " + ui_nm)
     ed_val := str(app.cfg.tab_size) + " · " + fcore.sel_s(app.cfg.insert_spaces, fi18n.tr(app.locale, "forge.ind_spaces"), fi18n.tr(app.locale, "forge.ind_tabs"))
     w_set_text(s, h.lbl_ed_val, ed_val)
     w_set_sel(s, h.seg_tab_preset, prefs_editor_tab_idx(app.cfg.tab_size))
@@ -357,6 +370,8 @@ pub fn handle_prefs_editor_widget_click(app $&ForgeApp, mx int, my int, px int, 
     id_btn_font_up := app.dlg_ui.prefs_ed_ui.btn_font_up
     id_btn_lh_dn := app.dlg_ui.prefs_ed_ui.btn_lh_dn
     id_btn_lh_up := app.dlg_ui.prefs_ed_ui.btn_lh_up
+    id_btn_code_font := app.dlg_ui.prefs_ed_ui.btn_code_font
+    id_btn_ui_font := app.dlg_ui.prefs_ed_ui.btn_ui_font
     id_btn_tab_dn := app.dlg_ui.prefs_ed_ui.btn_tab_dn
     id_btn_tab_up := app.dlg_ui.prefs_ed_ui.btn_tab_up
     id_btn_reset := app.dlg_ui.prefs_ed_ui.btn_reset
@@ -392,6 +407,8 @@ pub fn handle_prefs_editor_widget_click(app $&ForgeApp, mx int, my int, px int, 
             else if id == id_btn_font_up { app.adjust_font_size(1) }
             else if id == id_btn_lh_dn { app.cfg.line_height_pct = fcore.clamp_i(app.cfg.line_height_pct - 5, 95, 200) }
             else if id == id_btn_lh_up { app.cfg.line_height_pct = fcore.clamp_i(app.cfg.line_height_pct + 5, 95, 200) }
+            else if id == id_btn_code_font { app.open_font_picker(0) }
+            else if id == id_btn_ui_font { app.open_font_picker(1) }
             else if id == id_btn_tab_dn { app.cfg.tab_size = fcore.clamp_i(app.cfg.tab_size - 1, 1, 16) }
             else if id == id_btn_tab_up { app.cfg.tab_size = fcore.clamp_i(app.cfg.tab_size + 1, 1, 16) }
             else if id == id_btn_reset { app.reset_custom_ui_overrides() }
@@ -408,7 +425,7 @@ pub fn handle_prefs_editor_widget_click(app $&ForgeApp, mx int, my int, px int, 
             } else if id == id_seg_side && idx >= 0 && idx < 2 {
                 app.cfg.sidebar_right = idx == 1
             } else if id == id_seg_lh && idx >= 0 && idx < 3 {
-                lhs := [110, 125, 145]
+                lhs := [115, 130, 145]
                 app.cfg.line_height_pct = lhs[idx]
             } else if id == id_seg_tab_preset && idx >= 0 && idx < 2 {
                 app.cfg.tab_size = fcore.sel_i(idx == 0, 2, 4)

@@ -6,6 +6,11 @@ fcore #forge/core
 pub struct SwRaster {
     pub width int
     pub height int
+    pub logical_w int
+    pub logical_h int
+    pub scale f64
+    pub scale_x f64
+    pub scale_y f64
     pub pixels string
     pub fb_va u64
     pub dirty_y0 int
@@ -23,6 +28,11 @@ pub fn bg_image_empty() BgImage {
     << BgImage{width: 0, height: 0, rgba: []u8{}, path: ""}
 }
 
+fn fb_round_i(v f64) int {
+    if v >= 0.0 { << int(v + 0.5) }
+    << int(v - 0.5)
+}
+
 pub fn sw_raster_new(w int, h int) SwRaster {
     cw := fcore.clamp_i(w, 64, 8192)
     ch := fcore.clamp_i(h, 64, 8192)
@@ -35,6 +45,11 @@ pub fn sw_raster_new(w int, h int) SwRaster {
     << SwRaster{
         width: cw,
         height: ch,
+        logical_w: cw,
+        logical_h: ch,
+        scale: 1.0,
+        scale_x: 1.0,
+        scale_y: 1.0,
         pixels: pixels,
         fb_va: zc_va,
         dirty_y0: 0,
@@ -42,20 +57,85 @@ pub fn sw_raster_new(w int, h int) SwRaster {
     }
 }
 
-pub fn (r $&SwRaster) ensure_size(w int, h int) {
-    cw := fcore.clamp_i(w, 64, 8192)
-    ch := fcore.clamp_i(h, 64, 8192)
-    if r.width == cw && r.height == ch && (r.fb_va != u64(0) || r.pixels.len == cw * ch * 4) {
+pub fn (r &SwRaster) eff_scale() f64 {
+    if r.scale > 0.01 { << r.scale }
+    << 1.0
+}
+
+pub fn (r &SwRaster) eff_scale_x() f64 {
+    if r.scale_x > 0.01 { << r.scale_x }
+    << r.eff_scale()
+}
+
+pub fn (r &SwRaster) eff_scale_y() f64 {
+    if r.scale_y > 0.01 { << r.scale_y }
+    << r.eff_scale()
+}
+
+pub fn (r &SwRaster) is_scaled() bool {
+    << r.eff_scale_x() > 1.001 || r.eff_scale_y() > 1.001 ||
+       (r.logical_w > 0 && r.width != r.logical_w) ||
+       (r.logical_h > 0 && r.height != r.logical_h)
+}
+
+pub fn (r &SwRaster) px_x(x int) int {
+    if !r.is_scaled() { << x }
+    << fb_round_i(f64(x) * r.eff_scale_x())
+}
+
+pub fn (r &SwRaster) px_y(y int) int {
+    if !r.is_scaled() { << y }
+    << fb_round_i(f64(y) * r.eff_scale_y())
+}
+
+pub fn (r &SwRaster) px_len(n int) int {
+    if !r.is_scaled() { << n }
+    << fb_round_i(f64(n) * r.eff_scale())
+}
+
+pub fn (r &SwRaster) hairline_px() int {
+    if !r.is_scaled() { << 1 }
+    << fcore.max_i(1, int(r.eff_scale() + 0.25))
+}
+
+pub fn (r $&SwRaster) ensure_size_scaled(lw int, lh int, pw int, ph int) {
+    clw := fcore.clamp_i(lw, 64, 8192)
+    clh := fcore.clamp_i(lh, 64, 8192)
+    cpw := fcore.clamp_i(pw, 64, 8192)
+    cph := fcore.clamp_i(ph, 64, 8192)
+    sx := f64(cpw) / f64(clw)
+    sy := f64(cph) / f64(clh)
+    sc := (sx + sy) * 0.5
+    if r.width == cpw && r.height == cph && r.logical_w == clw && r.logical_h == clh &&
+       (r.fb_va != u64(0) || r.pixels.len == cpw * cph * 4) {
+        r.scale = sc
+        r.scale_x = sx
+        r.scale_y = sy
         <<
     }
-    r.width = cw
-    r.height = ch
+    r.width = cpw
+    r.height = cph
+    r.logical_w = clw
+    r.logical_h = clh
+    r.scale = sc
+    r.scale_x = sx
+    r.scale_y = sy
     if r.fb_va == u64(0) {
         sp := " "
-        r.pixels = strings.repeat(&sp, cw * ch * 4)
+        r.pixels = strings.repeat(&sp, cpw * cph * 4)
     }
     r.dirty_y0 = 0
-    r.dirty_y1 = ch
+    r.dirty_y1 = cph
+}
+
+pub fn (r $&SwRaster) ensure_size(w int, h int) {
+    if !r.is_scaled() {
+        r.ensure_size_scaled(w, h, w, h)
+        <<
+    }
+    pw := fb_round_i(f64(w) * r.eff_scale_x())
+    ph := fb_round_i(f64(h) * r.eff_scale_y())
+    r.ensure_size_scaled(w, h, pw, ph)
 }
 
 pub fn (r $&SwRaster) pix_ptr() *raw u32 {
@@ -86,7 +166,7 @@ pub fn (r $&SwRaster) reset_dirty() {
     r.dirty_y1 = 0
 }
 
-pub fn (r $&SwRaster) fill_rect(x int, y int, w int, h int, rgb int) {
+pub fn (r $&SwRaster) fill_rect_px(x int, y int, w int, h int, rgb int) {
     if w <= 0 || h <= 0 { << }
     x0 := fcore.clamp_i(x, 0, r.width)
     y0 := fcore.clamp_i(y, 0, r.height)
@@ -117,15 +197,28 @@ pub fn (r $&SwRaster) fill_rect(x int, y int, w int, h int, rgb int) {
     }
 }
 
-pub fn (r $&SwRaster) clear(rgb int) {
-    r.fill_rect(0, 0, r.width, r.height, rgb)
+pub fn (r $&SwRaster) fill_rect(x int, y int, w int, h int, rgb int) {
+    if w <= 0 || h <= 0 { << }
+    if !r.is_scaled() {
+        r.fill_rect_px(x, y, w, h, rgb)
+        <<
+    }
+    x0 := r.px_x(x)
+    y0 := r.px_y(y)
+    pw := fcore.sel_i(w == 1, r.hairline_px(), fcore.max_i(1, r.px_x(x + w) - x0))
+    ph := fcore.sel_i(h == 1, r.hairline_px(), fcore.max_i(1, r.px_y(y + h) - y0))
+    r.fill_rect_px(x0, y0, pw, ph, rgb)
 }
 
-pub fn (r $&SwRaster) fill_rect_alpha(x int, y int, w int, h int, rgb int, alpha int) {
+pub fn (r $&SwRaster) clear(rgb int) {
+    r.fill_rect_px(0, 0, r.width, r.height, rgb)
+}
+
+pub fn (r $&SwRaster) fill_rect_alpha_px(x int, y int, w int, h int, rgb int, alpha int) {
     a := fcore.clamp_i(alpha, 0, 255)
     if a <= 0 || w <= 0 || h <= 0 { << }
     if a >= 255 {
-        r.fill_rect(x, y, w, h, rgb)
+        r.fill_rect_px(x, y, w, h, rgb)
         <<
     }
     x0 := fcore.clamp_i(x, 0, r.width)
@@ -159,15 +252,42 @@ pub fn (r $&SwRaster) fill_rect_alpha(x int, y int, w int, h int, rgb int, alpha
     }
 }
 
-pub fn (r $&SwRaster) draw_border(x int, y int, w int, h int, rgb int) {
-    if w <= 0 || h <= 0 { << }
-    r.fill_rect(x, y, w, 1, rgb)
-    r.fill_rect(x, y + h - 1, w, 1, rgb)
-    r.fill_rect(x, y, 1, h, rgb)
-    r.fill_rect(x + w - 1, y, 1, h, rgb)
+pub fn (r $&SwRaster) fill_rect_alpha(x int, y int, w int, h int, rgb int, alpha int) {
+    if w <= 0 || h <= 0 || alpha <= 0 { << }
+    if !r.is_scaled() {
+        r.fill_rect_alpha_px(x, y, w, h, rgb, alpha)
+        <<
+    }
+    x0 := r.px_x(x)
+    y0 := r.px_y(y)
+    pw := fcore.sel_i(w == 1, r.hairline_px(), fcore.max_i(1, r.px_x(x + w) - x0))
+    ph := fcore.sel_i(h == 1, r.hairline_px(), fcore.max_i(1, r.px_y(y + h) - y0))
+    r.fill_rect_alpha_px(x0, y0, pw, ph, rgb, alpha)
 }
 
-pub fn (r $&SwRaster) put_pixel_blend(x int, y int, rgb int, alpha int) {
+pub fn (r $&SwRaster) draw_border_px(x int, y int, w int, h int, bw int, rgb int) {
+    if w <= 0 || h <= 0 { << }
+    t := fcore.clamp_i(bw, 1, fcore.min_i(w, h))
+    r.fill_rect_px(x, y, w, t, rgb)
+    r.fill_rect_px(x, y + h - t, w, t, rgb)
+    r.fill_rect_px(x, y, t, h, rgb)
+    r.fill_rect_px(x + w - t, y, t, h, rgb)
+}
+
+pub fn (r $&SwRaster) draw_border(x int, y int, w int, h int, rgb int) {
+    if w <= 0 || h <= 0 { << }
+    if !r.is_scaled() {
+        r.draw_border_px(x, y, w, h, 1, rgb)
+        <<
+    }
+    x0 := r.px_x(x)
+    y0 := r.px_y(y)
+    pw := fcore.max_i(1, r.px_x(x + w) - x0)
+    ph := fcore.max_i(1, r.px_y(y + h) - y0)
+    r.draw_border_px(x0, y0, pw, ph, r.hairline_px(), rgb)
+}
+
+pub fn (r $&SwRaster) put_pixel_blend_px(x int, y int, rgb int, alpha int) {
     if x < 0 || x >= r.width || y < 0 || y >= r.height || alpha <= 0 { << }
     base := r.pix_ptr() as usize
     if base == usize(0) { << }
@@ -186,6 +306,39 @@ pub fn (r $&SwRaster) put_pixel_blend(x int, y int, rgb int, alpha int) {
     }
 }
 
+pub fn (r $&SwRaster) put_pixel_blend(x int, y int, rgb int, alpha int) {
+    if !r.is_scaled() {
+        r.put_pixel_blend_px(x, y, rgb, alpha)
+        <<
+    }
+    x0 := r.px_x(x)
+    y0 := r.px_y(y)
+    pw := fcore.max_i(1, r.px_x(x + 1) - x0)
+    ph := fcore.max_i(1, r.px_y(y + 1) - y0)
+    r.fill_rect_alpha_px(x0, y0, pw, ph, rgb, alpha)
+}
+
+pub fn (r $&SwRaster) put_pixel_lcd_px(px int, py int, rgb int, cr int, cg int, cb int) {
+    if px < 0 || px >= r.width || py < 0 || py >= r.height { << }
+    if cr <= 0 && cg <= 0 && cb <= 0 { << }
+    base := r.pix_ptr() as usize
+    if base == usize(0) { << }
+    dp := base + usize((py * r.width + px) * 4)
+    unsafe {
+        dst := int(*(dp as *raw u32))
+        fr := (rgb >> 16) & 255
+        fg := (rgb >> 8) & 255
+        fb := rgb & 255
+        ar := fcore.clamp_i(cr, 0, 255)
+        ag := fcore.clamp_i(cg, 0, 255)
+        ab := fcore.clamp_i(cb, 0, 255)
+        nr := (fr * ar + ((dst >> 16) & 255) * (255 - ar) + 127) / 255
+        ng := (fg * ag + ((dst >> 8) & 255) * (255 - ag) + 127) / 255
+        nb := (fb * ab + (dst & 255) * (255 - ab) + 127) / 255
+        *(dp as *raw u32) = u32(0xFF000000) | u32((nr << 16) | (ng << 8) | nb)
+    }
+}
+
 fn corner_fill_cov16(dx_px int, dy_px int, rad int) int {
     outer2 := (rad * 8) * (rad * 8)
     $hits := 0
@@ -200,9 +353,9 @@ fn corner_fill_cov16(dx_px int, dy_px int, rad int) int {
     << hits
 }
 
-fn corner_ring_cov16(dx_px int, dy_px int, rad int) int {
+fn corner_ring_cov16(dx_px int, dy_px int, rad int, bw int) int {
     outer2 := (rad * 8) * (rad * 8)
-    inner := fcore.max_i(0, rad - 1) * 8
+    inner := fcore.max_i(0, rad - fcore.max_i(1, bw)) * 8
     inner2 := inner * inner
     $hits := 0
     for sy in 0:4 {
@@ -217,54 +370,99 @@ fn corner_ring_cov16(dx_px int, dy_px int, rad int) int {
     << hits
 }
 
-pub fn (r $&SwRaster) fill_rounded_rect_alpha(x int, y int, w int, h int, rad int, rgb int, alpha int) {
+pub fn (r $&SwRaster) fill_rounded_rect_alpha_px(x int, y int, w int, h int, rad int, rgb int, alpha int) {
     a := fcore.clamp_i(alpha, 0, 255)
     if a <= 0 || w <= 0 || h <= 0 { << }
     cr := fcore.clamp_i(rad, 0, fcore.min_i(w / 2, h / 2))
     if cr <= 0 {
-        r.fill_rect_alpha(x, y, w, h, rgb, a)
+        r.fill_rect_alpha_px(x, y, w, h, rgb, a)
         <<
     }
     r.mark_dirty_rows(y, y + h)
-    // Solid body strips excluding 4 corner squares
-    r.fill_rect_alpha(x + cr, y, w - cr * 2, cr, rgb, a)
-    r.fill_rect_alpha(x, y + cr, w, h - cr * 2, rgb, a)
-    r.fill_rect_alpha(x + cr, y + h - cr, w - cr * 2, cr, rgb, a)
+    r.fill_rect_alpha_px(x + cr, y, w - cr * 2, cr, rgb, a)
+    r.fill_rect_alpha_px(x, y + cr, w, h - cr * 2, rgb, a)
+    r.fill_rect_alpha_px(x + cr, y + h - cr, w - cr * 2, cr, rgb, a)
     for dy in 0:cr {
         for dx in 0:cr {
             cov := corner_fill_cov16(cr - 1 - dx, cr - 1 - dy, cr)
             if cov > 0 {
                 ea := (cov * a + 8) / 16
-                r.put_pixel_blend(x + dx, y + dy, rgb, ea)
-                r.put_pixel_blend(x + w - 1 - dx, y + dy, rgb, ea)
-                r.put_pixel_blend(x + dx, y + h - 1 - dy, rgb, ea)
-                r.put_pixel_blend(x + w - 1 - dx, y + h - 1 - dy, rgb, ea)
+                r.put_pixel_blend_px(x + dx, y + dy, rgb, ea)
+                r.put_pixel_blend_px(x + w - 1 - dx, y + dy, rgb, ea)
+                r.put_pixel_blend_px(x + dx, y + h - 1 - dy, rgb, ea)
+                r.put_pixel_blend_px(x + w - 1 - dx, y + h - 1 - dy, rgb, ea)
             }
         }
     }
+}
+
+pub fn (r $&SwRaster) fill_rounded_rect_alpha(x int, y int, w int, h int, rad int, rgb int, alpha int) {
+    if alpha <= 0 || w <= 0 || h <= 0 { << }
+    if !r.is_scaled() {
+        r.fill_rounded_rect_alpha_px(x, y, w, h, rad, rgb, alpha)
+        <<
+    }
+    x0 := r.px_x(x)
+    y0 := r.px_y(y)
+    pw := fcore.max_i(1, r.px_x(x + w) - x0)
+    ph := fcore.max_i(1, r.px_y(y + h) - y0)
+    r.fill_rounded_rect_alpha_px(x0, y0, pw, ph, r.px_len(rad), rgb, alpha)
 }
 
 pub fn (r $&SwRaster) fill_rounded_rect(x int, y int, w int, h int, rad int, rgb int) {
     r.fill_rounded_rect_alpha(x, y, w, h, rad, rgb, 255)
 }
 
-pub fn (r $&SwRaster) fill_rounded_top_rect(x int, y int, w int, h int, rad int, rgb int) {
+pub fn (r $&SwRaster) fill_rounded_top_rect_px(x int, y int, w int, h int, rad int, rgb int) {
     if w <= 0 || h <= 0 { << }
     cr := fcore.clamp_i(rad, 0, fcore.min_i(w / 2, h))
     if cr <= 0 {
-        r.fill_rect(x, y, w, h, rgb)
+        r.fill_rect_px(x, y, w, h, rgb)
         <<
     }
     r.mark_dirty_rows(y, y + h)
-    r.fill_rect(x + cr, y, w - cr * 2, cr, rgb)
-    r.fill_rect(x, y + cr, w, h - cr, rgb)
+    r.fill_rect_px(x + cr, y, w - cr * 2, cr, rgb)
+    r.fill_rect_px(x, y + cr, w, h - cr, rgb)
     for dy in 0:cr {
         for dx in 0:cr {
             cov := corner_fill_cov16(cr - 1 - dx, cr - 1 - dy, cr)
             if cov > 0 {
                 ea := (cov * 255 + 8) / 16
-                r.put_pixel_blend(x + dx, y + dy, rgb, ea)
-                r.put_pixel_blend(x + w - 1 - dx, y + dy, rgb, ea)
+                r.put_pixel_blend_px(x + dx, y + dy, rgb, ea)
+                r.put_pixel_blend_px(x + w - 1 - dx, y + dy, rgb, ea)
+            }
+        }
+    }
+}
+
+pub fn (r $&SwRaster) fill_rounded_top_rect(x int, y int, w int, h int, rad int, rgb int) {
+    if w <= 0 || h <= 0 { << }
+    if !r.is_scaled() {
+        r.fill_rounded_top_rect_px(x, y, w, h, rad, rgb)
+        <<
+    }
+    x0 := r.px_x(x)
+    y0 := r.px_y(y)
+    r.fill_rounded_top_rect_px(x0, y0, fcore.max_i(1, r.px_x(x + w) - x0), fcore.max_i(1, r.px_y(y + h) - y0), r.px_len(rad), rgb)
+}
+
+pub fn (r $&SwRaster) fill_rounded_bottom_rect_px(x int, y int, w int, h int, rad int, rgb int) {
+    if w <= 0 || h <= 0 { << }
+    cr := fcore.clamp_i(rad, 0, fcore.min_i(w / 2, h))
+    if cr <= 0 {
+        r.fill_rect_px(x, y, w, h, rgb)
+        <<
+    }
+    r.mark_dirty_rows(y, y + h)
+    r.fill_rect_px(x, y, w, h - cr, rgb)
+    r.fill_rect_px(x + cr, y + h - cr, w - cr * 2, cr, rgb)
+    for dy in 0:cr {
+        for dx in 0:cr {
+            cov := corner_fill_cov16(cr - 1 - dx, cr - 1 - dy, cr)
+            if cov > 0 {
+                ea := (cov * 255 + 8) / 16
+                r.put_pixel_blend_px(x + dx, y + h - 1 - dy, rgb, ea)
+                r.put_pixel_blend_px(x + w - 1 - dx, y + h - 1 - dy, rgb, ea)
             }
         }
     }
@@ -272,21 +470,36 @@ pub fn (r $&SwRaster) fill_rounded_top_rect(x int, y int, w int, h int, rad int,
 
 pub fn (r $&SwRaster) fill_rounded_bottom_rect(x int, y int, w int, h int, rad int, rgb int) {
     if w <= 0 || h <= 0 { << }
+    if !r.is_scaled() {
+        r.fill_rounded_bottom_rect_px(x, y, w, h, rad, rgb)
+        <<
+    }
+    x0 := r.px_x(x)
+    y0 := r.px_y(y)
+    r.fill_rounded_bottom_rect_px(x0, y0, fcore.max_i(1, r.px_x(x + w) - x0), fcore.max_i(1, r.px_y(y + h) - y0), r.px_len(rad), rgb)
+}
+
+pub fn (r $&SwRaster) draw_rounded_top_border_px(x int, y int, w int, h int, rad int, bw int, rgb int) {
+    if w <= 0 || h <= 0 { << }
+    t := fcore.clamp_i(bw, 1, fcore.min_i(w, h))
     cr := fcore.clamp_i(rad, 0, fcore.min_i(w / 2, h))
     if cr <= 0 {
-        r.fill_rect(x, y, w, h, rgb)
+        r.fill_rect_px(x, y, w, t, rgb)
+        r.fill_rect_px(x, y, t, h, rgb)
+        r.fill_rect_px(x + w - t, y, t, h, rgb)
         <<
     }
     r.mark_dirty_rows(y, y + h)
-    r.fill_rect(x, y, w, h - cr, rgb)
-    r.fill_rect(x + cr, y + h - cr, w - cr * 2, cr, rgb)
+    r.fill_rect_px(x + cr, y, w - cr * 2, t, rgb)
+    r.fill_rect_px(x, y + cr, t, h - cr, rgb)
+    r.fill_rect_px(x + w - t, y + cr, t, h - cr, rgb)
     for dy in 0:cr {
         for dx in 0:cr {
-            cov := corner_fill_cov16(cr - 1 - dx, cr - 1 - dy, cr)
+            cov := corner_ring_cov16(cr - 1 - dx, cr - 1 - dy, cr, t)
             if cov > 0 {
                 ea := (cov * 255 + 8) / 16
-                r.put_pixel_blend(x + dx, y + h - 1 - dy, rgb, ea)
-                r.put_pixel_blend(x + w - 1 - dx, y + h - 1 - dy, rgb, ea)
+                r.put_pixel_blend_px(x + dx, y + dy, rgb, ea)
+                r.put_pixel_blend_px(x + w - 1 - dx, y + dy, rgb, ea)
             }
         }
     }
@@ -294,24 +507,36 @@ pub fn (r $&SwRaster) fill_rounded_bottom_rect(x int, y int, w int, h int, rad i
 
 pub fn (r $&SwRaster) draw_rounded_top_border(x int, y int, w int, h int, rad int, rgb int) {
     if w <= 0 || h <= 0 { << }
+    if !r.is_scaled() {
+        r.draw_rounded_top_border_px(x, y, w, h, rad, 1, rgb)
+        <<
+    }
+    x0 := r.px_x(x)
+    y0 := r.px_y(y)
+    r.draw_rounded_top_border_px(x0, y0, fcore.max_i(1, r.px_x(x + w) - x0), fcore.max_i(1, r.px_y(y + h) - y0), r.px_len(rad), r.hairline_px(), rgb)
+}
+
+pub fn (r $&SwRaster) draw_rounded_bottom_border_px(x int, y int, w int, h int, rad int, bw int, rgb int) {
+    if w <= 0 || h <= 0 { << }
+    t := fcore.clamp_i(bw, 1, fcore.min_i(w, h))
     cr := fcore.clamp_i(rad, 0, fcore.min_i(w / 2, h))
     if cr <= 0 {
-        r.fill_rect(x, y, w, 1, rgb)
-        r.fill_rect(x, y, 1, h, rgb)
-        r.fill_rect(x + w - 1, y, 1, h, rgb)
+        r.fill_rect_px(x, y + h - t, w, t, rgb)
+        r.fill_rect_px(x, y, t, h, rgb)
+        r.fill_rect_px(x + w - t, y, t, h, rgb)
         <<
     }
     r.mark_dirty_rows(y, y + h)
-    r.fill_rect(x + cr, y, w - cr * 2, 1, rgb)
-    r.fill_rect(x, y + cr, 1, h - cr, rgb)
-    r.fill_rect(x + w - 1, y + cr, 1, h - cr, rgb)
+    r.fill_rect_px(x + cr, y + h - t, w - cr * 2, t, rgb)
+    r.fill_rect_px(x, y, t, h - cr, rgb)
+    r.fill_rect_px(x + w - t, y, t, h - cr, rgb)
     for dy in 0:cr {
         for dx in 0:cr {
-            cov := corner_ring_cov16(cr - 1 - dx, cr - 1 - dy, cr)
+            cov := corner_ring_cov16(cr - 1 - dx, cr - 1 - dy, cr, t)
             if cov > 0 {
                 ea := (cov * 255 + 8) / 16
-                r.put_pixel_blend(x + dx, y + dy, rgb, ea)
-                r.put_pixel_blend(x + w - 1 - dx, y + dy, rgb, ea)
+                r.put_pixel_blend_px(x + dx, y + h - 1 - dy, rgb, ea)
+                r.put_pixel_blend_px(x + w - 1 - dx, y + h - 1 - dy, rgb, ea)
             }
         }
     }
@@ -319,24 +544,37 @@ pub fn (r $&SwRaster) draw_rounded_top_border(x int, y int, w int, h int, rad in
 
 pub fn (r $&SwRaster) draw_rounded_bottom_border(x int, y int, w int, h int, rad int, rgb int) {
     if w <= 0 || h <= 0 { << }
-    cr := fcore.clamp_i(rad, 0, fcore.min_i(w / 2, h))
+    if !r.is_scaled() {
+        r.draw_rounded_bottom_border_px(x, y, w, h, rad, 1, rgb)
+        <<
+    }
+    x0 := r.px_x(x)
+    y0 := r.px_y(y)
+    r.draw_rounded_bottom_border_px(x0, y0, fcore.max_i(1, r.px_x(x + w) - x0), fcore.max_i(1, r.px_y(y + h) - y0), r.px_len(rad), r.hairline_px(), rgb)
+}
+
+pub fn (r $&SwRaster) draw_rounded_border_px(x int, y int, w int, h int, rad int, bw int, rgb int) {
+    if w <= 0 || h <= 0 { << }
+    t := fcore.clamp_i(bw, 1, fcore.min_i(w, h))
+    cr := fcore.clamp_i(rad, 0, fcore.min_i(w / 2, h / 2))
     if cr <= 0 {
-        r.fill_rect(x, y + h - 1, w, 1, rgb)
-        r.fill_rect(x, y, 1, h, rgb)
-        r.fill_rect(x + w - 1, y, 1, h, rgb)
+        r.draw_border_px(x, y, w, h, t, rgb)
         <<
     }
     r.mark_dirty_rows(y, y + h)
-    r.fill_rect(x + cr, y + h - 1, w - cr * 2, 1, rgb)
-    r.fill_rect(x, y, 1, h - cr, rgb)
-    r.fill_rect(x + w - 1, y, 1, h - cr, rgb)
+    r.fill_rect_px(x + cr, y, w - cr * 2, t, rgb)
+    r.fill_rect_px(x + cr, y + h - t, w - cr * 2, t, rgb)
+    r.fill_rect_px(x, y + cr, t, h - cr * 2, rgb)
+    r.fill_rect_px(x + w - t, y + cr, t, h - cr * 2, rgb)
     for dy in 0:cr {
         for dx in 0:cr {
-            cov := corner_ring_cov16(cr - 1 - dx, cr - 1 - dy, cr)
+            cov := corner_ring_cov16(cr - 1 - dx, cr - 1 - dy, cr, t)
             if cov > 0 {
                 ea := (cov * 255 + 8) / 16
-                r.put_pixel_blend(x + dx, y + h - 1 - dy, rgb, ea)
-                r.put_pixel_blend(x + w - 1 - dx, y + h - 1 - dy, rgb, ea)
+                r.put_pixel_blend_px(x + dx, y + dy, rgb, ea)
+                r.put_pixel_blend_px(x + w - 1 - dx, y + dy, rgb, ea)
+                r.put_pixel_blend_px(x + dx, y + h - 1 - dy, rgb, ea)
+                r.put_pixel_blend_px(x + w - 1 - dx, y + h - 1 - dy, rgb, ea)
             }
         }
     }
@@ -344,31 +582,16 @@ pub fn (r $&SwRaster) draw_rounded_bottom_border(x int, y int, w int, h int, rad
 
 pub fn (r $&SwRaster) draw_rounded_border(x int, y int, w int, h int, rad int, rgb int) {
     if w <= 0 || h <= 0 { << }
-    cr := fcore.clamp_i(rad, 0, fcore.min_i(w / 2, h / 2))
-    if cr <= 0 {
-        r.draw_border(x, y, w, h, rgb)
+    if !r.is_scaled() {
+        r.draw_rounded_border_px(x, y, w, h, rad, 1, rgb)
         <<
     }
-    r.mark_dirty_rows(y, y + h)
-    r.fill_rect(x + cr, y, w - cr * 2, 1, rgb)
-    r.fill_rect(x + cr, y + h - 1, w - cr * 2, 1, rgb)
-    r.fill_rect(x, y + cr, 1, h - cr * 2, rgb)
-    r.fill_rect(x + w - 1, y + cr, 1, h - cr * 2, rgb)
-    for dy in 0:cr {
-        for dx in 0:cr {
-            cov := corner_ring_cov16(cr - 1 - dx, cr - 1 - dy, cr)
-            if cov > 0 {
-                ea := (cov * 255 + 8) / 16
-                r.put_pixel_blend(x + dx, y + dy, rgb, ea)
-                r.put_pixel_blend(x + w - 1 - dx, y + dy, rgb, ea)
-                r.put_pixel_blend(x + dx, y + h - 1 - dy, rgb, ea)
-                r.put_pixel_blend(x + w - 1 - dx, y + h - 1 - dy, rgb, ea)
-            }
-        }
-    }
+    x0 := r.px_x(x)
+    y0 := r.px_y(y)
+    r.draw_rounded_border_px(x0, y0, fcore.max_i(1, r.px_x(x + w) - x0), fcore.max_i(1, r.px_y(y + h) - y0), r.px_len(rad), r.hairline_px(), rgb)
 }
 
-pub fn (r $&SwRaster) fill_circle_q8(cx int, cy int, rad_q8 int, rgb int, alpha int) {
+pub fn (r $&SwRaster) fill_circle_q8_px(cx int, cy int, rad_q8 int, rgb int, alpha int) {
     a := fcore.clamp_i(alpha, 0, 255)
     if rad_q8 <= 0 || a <= 0 { << }
     rad := (rad_q8 + 7) / 8
@@ -389,12 +612,20 @@ pub fn (r $&SwRaster) fill_circle_q8(cx int, cy int, rad_q8 int, rgb int, alpha 
             }
             if hits > 0 {
                 ea := (hits * a + 8) / 16
-                r.put_pixel_blend(cx + dx, cy + dy, rgb, ea)
+                r.put_pixel_blend_px(cx + dx, cy + dy, rgb, ea)
             }
             dx += 1
         }
         dy += 1
     }
+}
+
+pub fn (r $&SwRaster) fill_circle_q8(cx int, cy int, rad_q8 int, rgb int, alpha int) {
+    if !r.is_scaled() {
+        r.fill_circle_q8_px(cx, cy, rad_q8, rgb, alpha)
+        <<
+    }
+    r.fill_circle_q8_px(r.px_x(cx), r.px_y(cy), fb_round_i(f64(rad_q8) * r.eff_scale()), rgb, alpha)
 }
 
 pub fn (r $&SwRaster) fill_circle_alpha(cx int, cy int, rad int, rgb int, alpha int) {
@@ -405,143 +636,32 @@ pub fn (r $&SwRaster) fill_circle(cx int, cy int, rad int, rgb int) {
     r.fill_circle_alpha(cx, cy, rad, rgb, 255)
 }
 
-pub fn (r $&SwRaster) fill_soft_shadow(x int, y int, w int, h int, rad int, spread int, max_alpha int) {
-    sp := fcore.clamp_i(spread, 2, 24)
+pub fn (r $&SwRaster) fill_soft_shadow_px(x int, y int, w int, h int, rad int, spread int, max_alpha int) {
+    sp := fcore.clamp_i(spread, 2, 72)
     ma := fcore.clamp_i(max_alpha, 0, 180)
     if ma <= 0 || w <= 0 || h <= 0 { << }
-    // 4 concentric feathered translucent shells with downward bias
     s3 := sp
     s2 := (sp * 3) / 4
     s1 := sp / 2
     s0 := fcore.max_i(1, sp / 4)
-    r.fill_rounded_rect_alpha(x - s3, y + s3 / 2 + 1, w + s3 * 2, h + s3, rad + s3, 0x000000, ma / 6)
-    r.fill_rounded_rect_alpha(x - s2, y + s2 / 2 + 1, w + s2 * 2, h + s2, rad + s2, 0x000000, ma / 4)
-    r.fill_rounded_rect_alpha(x - s1, y + s1 / 2 + 1, w + s1 * 2, h + s1, rad + s1, 0x000000, (ma * 2) / 5)
-    r.fill_rounded_rect_alpha(x - s0, y + 2, w + s0 * 2, h + s0, rad + s0, 0x000000, (ma * 3) / 5)
+    off_b := fcore.max_i(1, sp / 8)
+    r.fill_rounded_rect_alpha_px(x - s3, y + s3 / 2 + off_b, w + s3 * 2, h + s3, rad + s3, 0x000000, ma / 6)
+    r.fill_rounded_rect_alpha_px(x - s2, y + s2 / 2 + off_b, w + s2 * 2, h + s2, rad + s2, 0x000000, ma / 4)
+    r.fill_rounded_rect_alpha_px(x - s1, y + s1 / 2 + off_b, w + s1 * 2, h + s1, rad + s1, 0x000000, (ma * 2) / 5)
+    r.fill_rounded_rect_alpha_px(x - s0, y + fcore.max_i(2, sp / 4), w + s0 * 2, h + s0, rad + s0, 0x000000, (ma * 3) / 5)
 }
 
-fn (r $&SwRaster) draw_rounded_vcol(x int, y int, lx int, w int, h int, cr int, col int) {
-    if lx >= cr && lx < w - cr {
-        r.fill_rect(x + lx, y, 1, h, col)
+pub fn (r $&SwRaster) fill_soft_shadow(x int, y int, w int, h int, rad int, spread int, max_alpha int) {
+    if max_alpha <= 0 || w <= 0 || h <= 0 { << }
+    if !r.is_scaled() {
+        r.fill_soft_shadow_px(x, y, w, h, rad, spread, max_alpha)
         <<
     }
-    r.fill_rect(x + lx, y + cr, 1, h - cr * 2, col)
-    $cdx := cr - 1 - lx
-    if lx >= w - cr { cdx = lx - (w - cr) }
-    for dy in 0:cr {
-        cov := corner_fill_cov16(cdx, cr - 1 - dy, cr)
-        if cov > 0 {
-            ea := (cov * 255 + 8) / 16
-            r.put_pixel_blend(x + lx, y + dy, col, ea)
-            r.put_pixel_blend(x + lx, y + h - 1 - dy, col, ea)
-        }
-    }
-}
-
-pub fn (r $&SwRaster) fill_h_gradient_rounded(x int, y int, w int, h int, rad int, rgb0 int, rgb1 int) {
-    if w <= 0 || h <= 0 { << }
-    cr := fcore.clamp_i(rad, 0, fcore.min_i(w / 2, h / 2))
-    r0 := (rgb0 >> 16) & 255
-    g0 := (rgb0 >> 8) & 255
-    b0 := rgb0 & 255
-    dr := ((rgb1 >> 16) & 255) - r0
-    dg := ((rgb1 >> 8) & 255) - g0
-    db := (rgb1 & 255) - b0
-    $denom := w - 1
-    if denom <= 0 { denom = 1 }
-    r.mark_dirty_rows(y, y + h)
-    for lx in 0:w {
-        cr_c := r0 + (dr * lx) / denom
-        cg_c := g0 + (dg * lx) / denom
-        cb_c := b0 + (db * lx) / denom
-        col := (fcore.clamp_i(cr_c, 0, 255) << 16) | (fcore.clamp_i(cg_c, 0, 255) << 8) | fcore.clamp_i(cb_c, 0, 255)
-        r.draw_rounded_vcol(x, y, lx, w, h, cr, col)
-    }
-}
-
-pub fn (r $&SwRaster) fill_hue_gradient_rounded(x int, y int, w int, h int, rad int) {
-    if w <= 0 || h <= 0 { << }
-    cr := fcore.clamp_i(rad, 0, fcore.min_i(w / 2, h / 2))
-    $denom := w - 1
-    if denom <= 0 { denom = 1 }
-    r.mark_dirty_rows(y, y + h)
-    for lx in 0:w {
-        hue := (lx * 359) / denom
-        col := fcore.hsl_to_rgb(hue, 90, 52)
-        r.draw_rounded_vcol(x, y, lx, w, h, cr, col)
-    }
-}
-
-pub fn (r $&SwRaster) blit_rgba_corner(rgba &[]u8, sw int, sh int, dx int, dy int, dw int, dh int, br_r int, dim_alpha int) {
-    if sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0 || rgba.len < sw * sh * 4 || dim_alpha <= 0 { << }
-    base := r.pix_ptr() as usize
-    if base == usize(0) { << }
-    r.mark_dirty_rows(dy, dy + dh)
-    da_lim := fcore.clamp_i(dim_alpha, 0, 255)
-    for ly in 0:dh {
-        py := dy + ly
-        if py >= 0 && py < r.height {
-            sy0 := (ly * sh) / dh
-            $sy1 := ((ly + 1) * sh) / dh
-            if sy1 <= sy0 { sy1 = fcore.min_i(sh, sy0 + 1) }
-            for lx in 0:dw {
-                px := dx + lx
-                if px >= 0 && px < r.width {
-                    $cov16 := 16
-                    if br_r > 0 {
-                        if lx < br_r && ly < br_r {
-                            cov16 = corner_fill_cov16(br_r - 1 - lx, br_r - 1 - ly, br_r)
-                        } else if lx >= dw - br_r && ly < br_r {
-                            cov16 = corner_fill_cov16(lx - (dw - br_r), br_r - 1 - ly, br_r)
-                        } else if lx < br_r && ly >= dh - br_r {
-                            cov16 = corner_fill_cov16(br_r - 1 - lx, ly - (dh - br_r), br_r)
-                        } else if lx >= dw - br_r && ly >= dh - br_r {
-                            cov16 = corner_fill_cov16(lx - (dw - br_r), ly - (dh - br_r), br_r)
-                        }
-                    }
-                    if cov16 > 0 {
-                        sx0 := (lx * sw) / dw
-                        $sx1 := ((lx + 1) * sw) / dw
-                        if sx1 <= sx0 { sx1 = fcore.min_i(sw, sx0 + 1) }
-                        $sr_sum := 0
-                        $sg_sum := 0
-                        $sb_sum := 0
-                        $sa_sum := 0
-                        $cnt := 0
-                        $sy := sy0
-                        while sy < sy1 {
-                            $sx := sx0
-                            while sx < sx1 {
-                                off := (sy * sw + sx) * 4
-                                pr := int(rgba[off])
-                                pg := int(rgba[off + 1])
-                                pb := int(rgba[off + 2])
-                                pa := int(rgba[off + 3])
-                                sr_sum += pr * pa
-                                sg_sum += pg * pa
-                                sb_sum += pb * pa
-                                sa_sum += pa
-                                cnt += 1
-                                sx += 1
-                            }
-                            sy += 1
-                        }
-                        if sa_sum > 0 && cnt > 0 {
-                            ar := sr_sum / sa_sum
-                            ag := sg_sum / sa_sum
-                            ab := sb_sum / sa_sum
-                            aa := (sa_sum / cnt)
-                            eff_a := (((aa * da_lim) / 255) * cov16 + 8) / 16
-                            if eff_a > 0 {
-                                rgb := (fcore.clamp_i(ar, 0, 255) << 16) | (fcore.clamp_i(ag, 0, 255) << 8) | fcore.clamp_i(ab, 0, 255)
-                                r.put_pixel_blend(px, py, rgb, eff_a)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    x0 := r.px_x(x)
+    y0 := r.px_y(y)
+    pw := fcore.max_i(1, r.px_x(x + w) - x0)
+    ph := fcore.max_i(1, r.px_y(y + h) - y0)
+    r.fill_soft_shadow_px(x0, y0, pw, ph, r.px_len(rad), r.px_len(spread), max_alpha)
 }
 
 pub fn (r $&SwRaster) present_rows_native(y0 int, y1 int) {
@@ -549,6 +669,58 @@ pub fn (r $&SwRaster) present_rows_native(y0 int, y1 int) {
     cy1 := fcore.clamp_i(y1, 0, r.height)
     if cy0 < cy1 {
         _ := fb_zerocopy_present(cy0, cy1)
+    }
+}
+
+pub fn (r $&SwRaster) blit_rgba_scaled(rgba &[]u8, sw int, sh int, dx int, dy int, dw int, dh int) {
+    if sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0 { << }
+    need := sw * sh * 4
+    if rgba.len < need { << }
+    base := r.pix_ptr() as usize
+    if base == usize(0) { << }
+    px0 := r.px_x(dx)
+    py0 := r.px_y(dy)
+    pdw := fcore.max_i(1, r.px_x(dx + dw) - px0)
+    pdh := fcore.max_i(1, r.px_y(dy + dh) - py0)
+    r.mark_dirty_rows(py0, py0 + pdh)
+    unsafe {
+        $y := 0
+        while y < pdh {
+            ty := py0 + y
+            if ty >= 0 && ty < r.height {
+                sy := (y * sh) / pdh
+                $x := 0
+                while x < pdw {
+                    tx := px0 + x
+                    if tx >= 0 && tx < r.width {
+                        sx := (x * sw) / pdw
+                        si := (sy * sw + sx) * 4
+                        a := int(rgba[si + 3])
+                        if a > 0 {
+                            sr := int(rgba[si])
+                            sg := int(rgba[si + 1])
+                            sb := int(rgba[si + 2])
+                            dp := (base + usize((ty * r.width + tx) * 4)) as *raw u32
+                            if a >= 255 {
+                                *dp = u32(0xFF000000) | u32((sr << 16) | (sg << 8) | sb)
+                            } else {
+                                dst := *dp
+                                dr := int((dst >> u32(16)) & u32(255))
+                                dg := int((dst >> u32(8)) & u32(255))
+                                db := int(dst & u32(255))
+                                inv := 255 - a
+                                or := (sr * a + dr * inv) / 255
+                                og := (sg * a + dg * inv) / 255
+                                ob := (sb * a + db * inv) / 255
+                                *dp = u32(0xFF000000) | u32((or << 16) | (og << 8) | ob)
+                            }
+                        }
+                    }
+                    x += 1
+                }
+            }
+            y += 1
+        }
     }
 }
 

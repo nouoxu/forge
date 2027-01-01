@@ -60,6 +60,7 @@ fn (a $&ForgeApp) replace_current_or_jump_with_fonts(fonts &frend.FontContext) {
 }
 
 pub fn handle_overlay_text(a $&ForgeApp, text &string) bool {
+    if a.font_picker.open { << handle_font_picker_text(a, text) }
     if a.ws_modal.open { << handle_workspace_modal_text(a, text) }
     if a.save_as_open { << handle_save_as_text(a, text) }
     if a.is_studio_text_focused() {
@@ -131,6 +132,7 @@ fn step_list_query_key(code int, has_cmd bool, query $&string, sel $&int, total 
 pub fn handle_overlay_key(a $&ForgeApp, code int, mods int, fonts &frend.FontContext) bool {
     has_cmd := (mods & (fcore.MOD_CMD | fcore.MOD_CTRL)) != 0
     has_shift := (mods & fcore.MOD_SHIFT) != 0
+    if a.font_picker.open { << handle_font_picker_key(a, code, mods) }
     if a.ws_modal.open { << handle_workspace_modal_key(a, code, mods) }
     if a.save_as_open { << handle_save_as_key(a, code, mods) }
     if a.is_studio_text_focused() {
@@ -367,6 +369,10 @@ pub fn handle_statusbar_click(a $&ForgeApp, mx int, my int, fonts $&frend.FontCo
 }
 
 pub fn (a &ForgeApp) ime_caret_rect(fonts $&frend.FontContext, out_x $&int, out_y $&int, out_w $&int, out_h $&int) {
+    if a.font_picker.open {
+        font_picker_ime_caret(a, fonts, out_x, out_y, out_w, out_h)
+        <<
+    }
     if a.ws_modal.open {
         ws_modal_ime_caret(a, fonts, out_x, out_y, out_w, out_h)
         <<

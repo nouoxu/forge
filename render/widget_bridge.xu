@@ -10,18 +10,39 @@ plat #forge/platform
 
 pub struct ForgeWidgetCache {
     pub inner widgets.ScreenRasterCache
+    pub hi_valid bool
+    pub hi_w int
+    pub hi_h int
+    pub hi_xdf string
+    pub hi_rb draw.RasterBuffer
+}
+
+fn empty_hi_rb() draw.RasterBuffer {
+    << draw.new_raster_buffer(1, 1, draw.rgba(0, 0, 0, 0)) >>> (e) {
+        _ := e.msg()
+        << draw.RasterBuffer{width: 0, height: 0, pixels: []u8{}}
+    }
 }
 
 pub fn forge_widget_cache_new() ForgeWidgetCache {
-    << ForgeWidgetCache{inner: widgets.screen_raster_cache_new()}
+    << ForgeWidgetCache{
+        inner: widgets.screen_raster_cache_new(),
+        hi_valid: false, hi_w: 0, hi_h: 0, hi_xdf: "", hi_rb: empty_hi_rb()
+    }
 }
 
 pub fn (c $&ForgeWidgetCache) invalidate() {
     c.inner.invalidate()
+    c.hi_valid = false
 }
 
 pub fn (c $&ForgeWidgetCache) release_buffers() {
     c.inner.release_buffers()
+    c.hi_valid = false
+    c.hi_w = 0
+    c.hi_h = 0
+    c.hi_xdf = ""
+    c.hi_rb = empty_hi_rb()
 }
 
 pub fn rgb_to_draw(rgb int) draw.Color {
@@ -62,7 +83,7 @@ pub fn theme_to_widget_styles(th &fcore.EditorTheme) widgets.Styles {
     $st := widgets.dark_styles()
     if !th.is_dark { st = widgets.light_styles() }
     st.background = rgb_to_draw(th.elevated_bg)
-    st.font = widgets.font_style(11.5)
+    st.font = widgets.font_style(12.0)
     bdr := fcore.effective_border_rgb(th)
     ir := f64(fcore.clamp_i(th.corner_radius, 3, 7))
 
@@ -70,14 +91,14 @@ pub fn theme_to_widget_styles(th &fcore.EditorTheme) widgets.Styles {
     apply_control_palette($&st.checkbox, th, false)
     apply_control_palette($&st.input, th, true)
 
-    st.button.font = widgets.font_style(11.0)
+    st.button.font = widgets.font_style(12.0)
     st.button.min_height = 24.0
     st.button.min_width = 28.0
     st.button.radius = ir
     st.button.padding = layout.Insets{left: 6.0, top: 2.0, right: 6.0, bottom: 2.0}
     st.button.focus_width = 1.5
 
-    st.checkbox.font = widgets.font_style(10.5)
+    st.checkbox.font = widgets.font_style(11.5)
     st.checkbox.min_height = 22.0
     st.checkbox.min_width = 36.0
     st.checkbox.indicator_size = 14.0
@@ -86,7 +107,7 @@ pub fn theme_to_widget_styles(th &fcore.EditorTheme) widgets.Styles {
     st.checkbox.palette.normal = rgb_to_draw(th.surface_bg)
     st.checkbox.palette.border = rgb_to_draw(fcore.blend_rgb(th.fg_rgb, bdr, fcore.sel_i(th.is_dark, 54, 34)))
 
-    st.input.font = widgets.font_style(11.5)
+    st.input.font = widgets.font_style(12.0)
     st.input.min_height = 28.0
     st.input.radius = ir
     st.input.padding = layout.Insets{left: 10.0, top: 4.0, right: 10.0, bottom: 4.0}
@@ -154,7 +175,7 @@ pub fn patch_seg_control(s $&widgets.Screen, id int, th &fcore.EditorTheme, rad 
     p.border_width = 1.0
     p.radius = rad
     p.padding = layout.Insets{left: 2.0, top: 2.0, right: 2.0, bottom: 2.0}
-    p.font_size = 10.5
+    p.font_size = 11.5
     p.min_width = 36.0
     p.min_height = 24.0
     try_patch(s, id, &p)
@@ -175,7 +196,7 @@ pub fn patch_tonal_btn(s $&widgets.Screen, id int, th &fcore.EditorTheme, rad f6
     p.border_width = 1.0
     p.radius = rad
     p.padding = layout.Insets{left: 6.0, top: 2.0, right: 6.0, bottom: 2.0}
-    p.font_size = 11.0
+    p.font_size = 12.0
     p.min_width = 28.0
     p.min_height = 24.0
     try_patch(s, id, &p)
@@ -197,7 +218,7 @@ pub fn patch_primary_btn(s $&widgets.Screen, id int, th &fcore.EditorTheme, rad 
     p.border_width = 1.0
     p.radius = rad
     p.padding = layout.Insets{left: 6.0, top: 2.0, right: 6.0, bottom: 2.0}
-    p.font_size = 11.0
+    p.font_size = 12.0
     p.font_weight = 600
     p.min_width = 36.0
     p.min_height = 26.0
@@ -219,7 +240,7 @@ pub fn patch_danger_btn(s $&widgets.Screen, id int, th &fcore.EditorTheme, rad f
     p.border_width = 1.0
     p.radius = rad
     p.padding = layout.Insets{left: 6.0, top: 2.0, right: 6.0, bottom: 2.0}
-    p.font_size = 11.0
+    p.font_size = 12.0
     p.min_width = 36.0
     p.min_height = 26.0
     $hov_r := widgets.state_paint(widgets.STATE_HOVERED)
@@ -243,6 +264,55 @@ pub fn patch_label_style(s $&widgets.Screen, id int, weight int, rgb int, align_
     try_patch(s, id, &p)
 }
 
+fn xdf_rd_u32(data &string, off int) int {
+    if off < 0 || off + 4 > data.len { << 0 }
+    << ((*data)[off] & 255) | (((*data)[off + 1] & 255) << 8) | (((*data)[off + 2] & 255) << 16) | (((*data)[off + 3] & 255) << 24)
+}
+
+fn xdf_wr_u32(out $&string, val int) {
+    out.push_byte(val & 255)
+    out.push_byte((val >> 8) & 255)
+    out.push_byte((val >> 16) & 255)
+    out.push_byte((val >> 24) & 255)
+}
+
+fn xdf_wr_f64(out $&string, val f64) {
+    bits := math.float64_bits(val)
+    xdf_wr_u32(out, bits & 0xFFFFFFFF)
+    xdf_wr_u32(out, (bits >> 32) & 0xFFFFFFFF)
+}
+
+fn build_scaled_bg_xdf(xdf &string, sx f64, sy f64) string {
+    if xdf.len < 32 { << "" }
+    $scale_rec := ""
+    xdf_wr_u32($&scale_rec, 11)
+    xdf_wr_u32($&scale_rec, 24)
+    xdf_wr_f64($&scale_rec, sx)
+    xdf_wr_f64($&scale_rec, sy)
+    $body := scale_rec + ""
+    $cnt := 1
+    $cursor := 32
+    while cursor + 8 <= xdf.len {
+        op := xdf_rd_u32(xdf, cursor) & 65535
+        rec_size := xdf_rd_u32(xdf, cursor + 4)
+        if rec_size < 8 || cursor + rec_size > xdf.len { <- }
+        if op != 1 && op != 18 {
+            body.push_str((*xdf)[cursor : cursor + rec_size])
+            cnt += 1
+            if op == 8 {
+                body.push_str(scale_rec)
+                cnt += 1
+            }
+        }
+        cursor += rec_size
+    }
+    $hdr := (*xdf)[0:8]
+    xdf_wr_u32($&hdr, 32 + body.len)
+    xdf_wr_u32($&hdr, cnt)
+    hdr.push_str((*xdf)[16:32])
+    << hdr + body
+}
+
 fn render_xdf_text_span(
     raster $&plat.SwRaster,
     fonts $&FontContext,
@@ -260,6 +330,11 @@ fn render_xdf_text_span(
         if math.abs(w_cjk - sp.builtin_width) > 0.5 {
             dev_x = math.max(sp.cx0 + 2.0, dev_x - 0.5 * (w_cjk - sp.builtin_width))
         }
+    } else if sp.x + sp.builtin_width >= sp.cx1 - 8.0 {
+        w_cjk := f64(fonts.ui_text_width(px_size, &sp.text))
+        if w_cjk > sp.builtin_width + 0.5 {
+            dev_x = math.max(sp.cx0 + 2.0, dev_x - (w_cjk - sp.builtin_width))
+        }
     }
     bi_lm := bstack.line_metrics(px_size) >>> (e) {
         _ := e.msg()
@@ -269,15 +344,15 @@ fn render_xdf_text_span(
         _ := e.msg()
         <<
     }
-    bi_h := bi_lm.ascent - bi_lm.descent
-    ui_h := ui_lm.ascent - ui_lm.descent
+    bi_h := bi_lm.ascent + bi_lm.descent
+    ui_h := ui_lm.ascent + ui_lm.descent
     dev_y = dev_y + 0.5 * (bi_h - ui_h)
     rgb := (sp.rgba >> 8) & 0xFFFFFF
     ta := fcore.clamp_i(int(math.round(f64(sp.rgba & 255) * sp.alpha)), 0, 255)
-    _ := fonts.draw_ui_text(
+    _ := fonts.draw_ui_text_f(
         raster,
-        ox + int(math.round(dev_x)),
-        oy + int(math.round(dev_y)),
+        f64(ox) + dev_x,
+        f64(oy) + dev_y,
         px_size,
         rgb,
         ta,
@@ -304,8 +379,31 @@ pub fn render_widget_screen(
     if !ok { << }
     base := raster.pix_ptr()
     if (base as usize) != usize(0) {
-        raster.mark_dirty_rows(oy, oy + cache.inner.bg_rb.height)
-        widgets.screen_raster_composite_argb_ptr(&cache.inner.bg_rb, base, raster.width, raster.height, raster.width, ox, oy, card_alpha)
+        if raster.is_scaled() {
+            sx := raster.eff_scale_x()
+            sy := raster.eff_scale_y()
+            pw := fcore.max_i(1, int(math.round(f64(cache.inner.w) * sx)))
+            ph := fcore.max_i(1, int(math.round(f64(cache.inner.h) * sy)))
+            if !cache.hi_valid || cache.hi_w != pw || cache.hi_h != ph || cache.hi_xdf != cache.inner.last_xdf {
+                hi_xdf := build_scaled_bg_xdf(&cache.inner.last_xdf, sx, sy)
+                rb := draw.rasterize_xdf(&hi_xdf, pw, ph) >>> (e) {
+                    _ := e.msg()
+                    <<
+                }
+                cache.hi_rb = rb
+                cache.hi_w = pw
+                cache.hi_h = ph
+                cache.hi_xdf = cache.inner.last_xdf + ""
+                cache.hi_valid = true
+            }
+            pox := raster.px_x(ox)
+            poy := raster.px_y(oy)
+            raster.mark_dirty_rows(poy, poy + cache.hi_rb.height)
+            widgets.screen_raster_composite_argb_ptr(&cache.hi_rb, base, raster.width, raster.height, raster.width, pox, poy, card_alpha)
+        } else {
+            raster.mark_dirty_rows(oy, oy + cache.inner.bg_rb.height)
+            widgets.screen_raster_composite_argb_ptr(&cache.inner.bg_rb, base, raster.width, raster.height, raster.width, ox, oy, card_alpha)
+        }
     }
     for i in 0:spans.len {
         render_xdf_text_span(raster, fonts, &cache.inner.builtin_stack, &spans[i], ox, oy)

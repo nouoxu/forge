@@ -1,0 +1,423 @@
+@forge/platform
+
+fcore #forge/core
+#os
+#strings
+
+pub struct SystemFontItem {
+    pub family string
+    pub localized string
+    pub path string
+    pub is_mono bool
+    pub has_cjk bool
+}
+
+pub fn platform_system_font_display(it &SystemFontItem, prefer_cjk bool) string {
+    if prefer_cjk && it.localized.len > 0 && it.localized != it.family {
+        << it.localized + " (" + it.family + ")"
+    }
+    << it.family + ""
+}
+
+fn sf_be_u16(s &string, off int) int {
+    if off < 0 || off + 2 > s.len { << 0 }
+    << (((*s)[off] & 255) << 8) | ((*s)[off + 1] & 255)
+}
+
+fn sf_be_u32(s &string, off int) int {
+    if off < 0 || off + 4 > s.len { << 0 }
+    << (((*s)[off] & 255) << 24) | (((*s)[off + 1] & 255) << 16) | (((*s)[off + 2] & 255) << 8) | ((*s)[off + 3] & 255)
+}
+
+fn sf_read_at(f &os.File, off int, max_n int) string {
+    if off < 0 || max_n <= 0 { << "" }
+    << f.read_at(off, max_n) >>> (err) {
+        _ := err
+        << ""
+    }
+}
+
+fn sf_decode_utf16be(s &string, off int, byte_len int) string {
+    if off < 0 || byte_len < 2 || off + byte_len > s.len { << "" }
+    $out := ""
+    $i := off
+    end := off + byte_len - (byte_len % 2)
+    while i + 1 < end {
+        u1 := sf_be_u16(s, i)
+        i += 2
+        if u1 >= 0xD800 && u1 <= 0xDBFF && i + 1 < end {
+            u2 := sf_be_u16(s, i)
+            if u2 >= 0xDC00 && u2 <= 0xDFFF {
+                i += 2
+                cp := 0x10000 + (((u1 - 0xD800) << 10) | (u2 - 0xDC00))
+                fcore.append_utf8_cp($&out, cp)
+                ->
+            }
+        }
+        if u1 > 0 && !(u1 >= 0xD800 && u1 <= 0xDFFF) {
+            fcore.append_utf8_cp($&out, u1)
+        }
+    }
+    << strings.trim_space(&out)
+}
+
+fn sf_decode_ascii(s &string, off int, byte_len int) string {
+    if off < 0 || byte_len <= 0 || off + byte_len > s.len { << "" }
+    $out := ""
+    for i in off:(off + byte_len) {
+        c := (*s)[i] & 255
+        if c >= 32 && c < 127 { out.push_byte(c) }
+    }
+    << strings.trim_space(&out)
+}
+
+fn sf_is_bad_family(fam &string) bool {
+    if fam.len == 0 { << true }
+    if (*fam)[0] == 46 && *fam != ".SF NS" { << true }
+    low := fcore.to_lower_ascii(fam)
+    bads := [
+        "lastresort", "braille", "wingdings", "webdings", "dingbat", "symbol",
+        "stix", "marlett", "mt extra", "nisc18030", "emoji", "mdl2",
+        "fluent icons", "hololens", "ornament", "iconfont", "awesome",
+        "kailasa", "waseem", "gurmukhi", "kannada", "malayalam", "sinhala",
+        "tamil", "telugu", "oriya", "myanmar", "khmer", "lao", "tibetan"
+    ]
+    for i in 0:bads.len {
+        if fcore.index_of(&low, bads[i], 0) >= 0 { << true }
+    }
+    << false
+}
+
+fn sf_is_bad_subfam(sub &string) bool {
+    if sub.len == 0 { << false }
+    low := fcore.to_lower_ascii(sub)
+    bads := [
+        "italic", "oblique", "bold", "black", "heavy", "thin", "hairline",
+        "ultralight", "extralight", "light", "semibold", "demibold",
+        "condensed", "narrow", "compressed", "expanded", "outline", "shadow"
+    ]
+    for i in 0:bads.len {
+        if fcore.index_of(&low, bads[i], 0) >= 0 { << true }
+    }
+    << false
+}
+
+fn sf_is_regular_subfam(sub &string) bool {
+    low := fcore.to_lower_ascii(sub)
+    << low.len == 0 || low == "regular" || low == "normal" || low == "book" || low == "roman" || low == "standard" || low == "w4" || low == "w3"
+}
+
+fn sf_score_item(path &string, sub &string, weight int, has_sc bool, is_sc_name bool) int {
+    $sc := 0
+    low_p := fcore.to_lower_ascii(path)
+    if sf_is_regular_subfam(sub) { sc += 40 }
+    if weight == 400 { sc += 20 }
+    if fcore.ends_with(&low_p, ".ttf") { sc += 12 }
+    else if fcore.ends_with(&low_p, ".otf") { sc += 6 }
+    if has_sc || is_sc_name { sc += 30 }
+    if fcore.index_of(&low_p, "sc", 0) >= 0 || fcore.index_of(&low_p, "cn", 0) >= 0 { sc += 8 }
+    << sc
+}
+
+struct SfCandidate {
+    item SystemFontItem
+    score int
+    key string
+}
+
+fn sf_norm_key(s &string) string {
+    low := fcore.to_lower_ascii(s)
+    $out := ""
+    for i in 0:low.len {
+        c := low[i] & 255
+        if c != 32 && c != 45 && c != 95 { out.push_byte(c) }
+    }
+    << out
+}
+
+fn sf_upsert_candidate(list $&[]SfCandidate, item SystemFontItem, score int) {
+    k := sf_norm_key(&item.family)
+    if k.len == 0 { << }
+    for i in 0:list.len {
+        if list[i].key == k {
+            if score > list[i].score {
+                list[i].item = SystemFontItem{
+                    family: item.family + "",
+                    localized: item.localized + "",
+                    path: item.path + "",
+                    is_mono: item.is_mono,
+                    has_cjk: item.has_cjk
+                }
+                list[i].score = score
+            } else if list[i].item.localized.len == 0 && item.localized.len > 0 {
+                list[i].item.localized = item.localized + ""
+            }
+            <<
+        }
+    }
+    list.push(SfCandidate{item: item, score: score, key: k})
+}
+
+fn sf_parse_face(f &os.File, face_off int, path &string, fname &string, face_idx int, out $&[]SfCandidate) {
+    hdr := sf_read_at(f, face_off, 12)
+    if hdr.len < 12 { << }
+    ntables := sf_be_u16(&hdr, 4)
+    if ntables <= 0 || ntables > 256 { << }
+    dir := sf_read_at(f, face_off + 12, ntables * 16)
+    if dir.len < ntables * 16 { << }
+
+    $has_glyf := false
+    $has_loca := false
+    $has_cff := false
+    $has_cmap := false
+    $has_head := false
+    $has_hhea := false
+    $name_off := 0
+    $name_len := 0
+    $post_off := 0
+    $post_len := 0
+    $os2_off := 0
+    $os2_len := 0
+
+    for i in 0:ntables {
+        b := i * 16
+        tag := sf_be_u32(&dir, b)
+        toff := sf_be_u32(&dir, b + 8)
+        tlen := sf_be_u32(&dir, b + 12)
+        if tag == 0x676C7966 { has_glyf = tlen > 0 }
+        else if tag == 0x6C6F6361 { has_loca = tlen > 0 }
+        else if tag == 0x43464620 { has_cff = tlen > 0 }
+        else if tag == 0x636D6170 { has_cmap = tlen > 0 }
+        else if tag == 0x68656164 { has_head = tlen > 0 }
+        else if tag == 0x68686561 { has_hhea = tlen > 0 }
+        else if tag == 0x6E616D65 {
+            name_off = toff
+            name_len = tlen
+        } else if tag == 0x706F7374 {
+            post_off = toff
+            post_len = tlen
+        } else if tag == 0x4F532F32 {
+            os2_off = toff
+            os2_len = tlen
+        }
+    }
+    if !((has_glyf && has_loca) || has_cff) || !has_cmap || !has_head || !has_hhea || name_len < 6 { << }
+
+    $is_mono := false
+    if post_len >= 16 {
+        pt := sf_read_at(f, post_off, 16)
+        if pt.len >= 16 && sf_be_u32(&pt, 12) != 0 { is_mono = true }
+    }
+
+    $weight := 400
+    $has_cjk := false
+    $fs_sel := 0
+    if os2_len >= 36 {
+        rd_len := fcore.min_i(os2_len, 86)
+        os2 := sf_read_at(f, os2_off, rd_len)
+        if os2.len >= 36 {
+            weight = sf_be_u16(&os2, 4)
+            pan0 := os2[32] & 255
+            pan3 := os2[35] & 255
+            if pan0 == 2 && pan3 == 9 { is_mono = true }
+        }
+        if os2.len >= 50 {
+            ur2 := sf_be_u32(&os2, 46)
+            if (ur2 & (1 << 27)) != 0 { has_cjk = true }
+        }
+        if os2.len >= 64 {
+            fs_sel = sf_be_u16(&os2, 62)
+            if (fs_sel & 1) != 0 || (fs_sel & (1 << 9)) != 0 { << }
+            if (fs_sel & (1 << 5)) != 0 && weight >= 600 { << }
+        }
+        if os2.len >= 82 {
+            cp1 := sf_be_u32(&os2, 78)
+            if (cp1 & ((1 << 17) | (1 << 18) | (1 << 20))) != 0 { has_cjk = true }
+        }
+    }
+
+    nlim := fcore.min_i(name_len, 65536)
+    nt := sf_read_at(f, name_off, nlim)
+    if nt.len < 6 { << }
+    ncount := sf_be_u16(&nt, 2)
+    str_base := sf_be_u16(&nt, 4)
+    $fam16 := ""
+    $fam1 := ""
+    $sub17 := ""
+    $sub2 := ""
+    $loc16 := ""
+    $loc1 := ""
+    $has_sc := false
+    $i := 0
+    while i < ncount && 6 + (i + 1) * 12 <= nt.len {
+        rb := 6 + i * 12
+        pid := sf_be_u16(&nt, rb)
+        eid := sf_be_u16(&nt, rb + 2)
+        lid := sf_be_u16(&nt, rb + 4)
+        nid := sf_be_u16(&nt, rb + 6)
+        slen := sf_be_u16(&nt, rb + 8)
+        soff := str_base + sf_be_u16(&nt, rb + 10)
+        if (nid == 1 || nid == 2 || nid == 16 || nid == 17) && slen > 0 && soff + slen <= nt.len {
+            $val := ""
+            if (pid == 3 && eid == 1) || pid == 0 {
+                val = sf_decode_utf16be(&nt, soff, slen)
+            } else if pid == 1 && eid == 0 && lid == 0 {
+                val = sf_decode_ascii(&nt, soff, slen)
+            }
+            if val.len > 0 {
+                is_en := (pid == 3 && lid == 0x0409) || (pid == 1 && lid == 0) || (pid == 0)
+                is_loc := pid == 3 && (lid == 0x0804 || lid == 0x0404 || lid == 0x0C04 || lid == 0x0411)
+                if lid == 0x0804 { has_sc = true }
+                if nid == 16 {
+                    if is_en && fam16.len == 0 { fam16 = val }
+                    else if is_loc && (lid == 0x0804 || loc16.len == 0) { loc16 = val }
+                } else if nid == 1 {
+                    if is_en && fam1.len == 0 { fam1 = val }
+                    else if is_loc && (lid == 0x0804 || loc1.len == 0) { loc1 = val }
+                } else if nid == 17 && is_en && sub17.len == 0 {
+                    sub17 = val
+                } else if nid == 2 && is_en && sub2.len == 0 {
+                    sub2 = val
+                }
+            }
+        }
+        i += 1
+    }
+
+    $family := fcore.sel_s(fam16.len > 0, fam16, fam1)
+    $loc_name := fcore.sel_s(loc16.len > 0, loc16, loc1)
+    subfam := fcore.sel_s(sub17.len > 0, sub17, sub2)
+    if family.len == 0 && loc_name.len > 0 { family = loc_name + "" }
+    if fcore.to_lower_ascii(fname) == "sfns.ttf" || family == ".SF NS" {
+        family = "SF Pro"
+    }
+    if sf_is_bad_family(&family) || sf_is_bad_subfam(&subfam) { << }
+    if !is_mono {
+        low_f := fcore.to_lower_ascii(&family)
+        if fcore.index_of(&low_f, "mono", 0) >= 0 || fcore.index_of(&low_f, "consolas", 0) >= 0 ||
+           fcore.index_of(&low_f, "menlo", 0) >= 0 || fcore.index_of(&low_f, "courier", 0) >= 0 ||
+           fcore.index_of(&low_f, "fira code", 0) >= 0 || fcore.index_of(&low_f, "source code", 0) >= 0 {
+            is_mono = true
+        }
+    }
+    low_f2 := fcore.to_lower_ascii(&family)
+    is_sc_name := fcore.index_of(&low_f2, " sc", 0) >= 0 || fcore.index_of(&low_f2, "yahei", 0) >= 0 || fcore.index_of(&low_f2, "simsun", 0) >= 0 || fcore.index_of(&low_f2, "pingfang", 0) >= 0
+    if is_sc_name { has_cjk = true }
+    $full_path := *path + ""
+    if face_idx > 0 { full_path = full_path + "#" + str(face_idx) }
+    score := sf_score_item(path, &subfam, weight, has_sc, is_sc_name)
+    sf_upsert_candidate(out, SystemFontItem{family: family, localized: loc_name, path: full_path, is_mono: is_mono, has_cjk: has_cjk}, score)
+}
+
+fn sf_scan_file(path &string, fname &string, out $&[]SfCandidate) {
+    $f := os.open(*path + "") >>> (err) {
+        _ := err
+        <<
+    }
+    hdr := sf_read_at(&f, 0, 16)
+    if hdr.len >= 12 {
+        tag := sf_be_u32(&hdr, 0)
+        if tag == 0x74746366 {
+            nfonts := fcore.clamp_i(sf_be_u32(&hdr, 8), 0, 24)
+            if nfonts > 0 {
+                offs := sf_read_at(&f, 12, nfonts * 4)
+                if offs.len >= nfonts * 4 {
+                    for fi in 0:nfonts {
+                        foff := sf_be_u32(&offs, fi * 4)
+                        if foff >= 12 {
+                            sf_parse_face(&f, foff, path, fname, fi, out)
+                        }
+                    }
+                }
+            }
+        } else if tag == 0x00010000 || tag == 0x74727565 || tag == 0x4F54544F {
+            sf_parse_face(&f, 0, path, fname, 0, out)
+        }
+    }
+    _ := f.close() >>> (err) {
+        _ := err
+        <<
+    }
+}
+
+fn sf_scan_dir(dir &string, depth int, max_depth int, out $&[]SfCandidate) {
+    if dir.len == 0 || depth > max_depth || !fs_is_dir(dir) { << }
+    ents := fs_list_dir(dir)
+    for i in 0:ents.len {
+        nm := ents[i].name + ""
+        if nm.len == 0 || nm == "." || nm == ".." { -> }
+        full := plat_join_path(dir, &nm)
+        if ents[i].is_dir {
+            if depth < max_depth { sf_scan_dir(&full, depth + 1, max_depth, out) }
+            ->
+        }
+        low := fcore.to_lower_ascii(&nm)
+        if fcore.ends_with(&low, ".ttf") || fcore.ends_with(&low, ".otf") || fcore.ends_with(&low, ".ttc") {
+            sf_scan_file(&full, &nm, out)
+        }
+    }
+}
+
+fn sf_str_gt(a &string, b &string) bool {
+    n := fcore.min_i(a.len, b.len)
+    for i in 0:n {
+        ca := (*a)[i] & 255
+        cb := (*b)[i] & 255
+        if ca != cb { << ca > cb }
+    }
+    << a.len > b.len
+}
+
+fn sf_clone_item(it &SystemFontItem) SystemFontItem {
+    << SystemFontItem{
+        family: it.family + "",
+        localized: it.localized + "",
+        path: it.path + "",
+        is_mono: it.is_mono,
+        has_cjk: it.has_cjk
+    }
+}
+
+pub fn platform_list_system_fonts() []SystemFontItem {
+    os_id := xu_target_os()
+    if os_id == PLAT_XUOS { << []SystemFontItem{} }
+    $cands := []SfCandidate{}
+    if os_id == PLAT_WINDOWS {
+        windir := os.getenv("WINDIR")
+        $sys_f := fcore.sel_s(windir.len > 0, windir + "\\Fonts", "C:\\Windows\\Fonts")
+        sf_scan_dir(&sys_f, 0, 0, $&cands)
+        la := os.getenv("LOCALAPPDATA")
+        if la.len > 0 {
+            uf := la + "\\Microsoft\\Windows\\Fonts"
+            sf_scan_dir(&uf, 0, 0, $&cands)
+        }
+    } else if os_id == PLAT_MACOS {
+        $dirs := ["/System/Library/Fonts", "/System/Library/Fonts/Supplemental", "/Library/Fonts"]
+        home := os.getenv("HOME")
+        if home.len > 0 { dirs.push(home + "/Library/Fonts") }
+        for i in 0:dirs.len { sf_scan_dir(&dirs[i], 0, 0, $&cands) }
+    } else if os_id == PLAT_LINUX {
+        $dirs := ["/usr/share/fonts", "/usr/local/share/fonts"]
+        home := os.getenv("HOME")
+        if home.len > 0 {
+            dirs.push(home + "/.local/share/fonts")
+            dirs.push(home + "/.fonts")
+        }
+        for i in 0:dirs.len { sf_scan_dir(&dirs[i], 0, 3, $&cands) }
+    }
+    $out := []SystemFontItem{}
+    for i in 0:cands.len { out.push(sf_clone_item(&cands[i].item)) }
+    $i := 1
+    while i < out.len {
+        cur := sf_clone_item(&out[i])
+        ck := fcore.to_lower_ascii(&cur.family)
+        $j := i - 1
+        while j >= 0 && sf_str_gt(&fcore.to_lower_ascii(&out[j].family), &ck) {
+            out[j + 1] = sf_clone_item(&out[j])
+            j -= 1
+        }
+        out[j + 1] = cur
+        i += 1
+    }
+    << out
+}

@@ -29,9 +29,9 @@ pub fn draw_primary_btn(
     if w > rad * 2 + 2 {
         raster.fill_rect_alpha(x + rad, y + 1, w - rad * 2, 1, 0xFFFFFF, 34)
     }
-    tw := fonts.ui_text_width_styled(11.0, true, &label)
+    tw := fonts.ui_text_width_styled(12.0, true, &label)
     tx := x + fcore.max_i(4, (w - tw) / 2)
-    _ := fonts.draw_ui_text_cy(raster, tx, y, h, 11.0, fg, 255, true, &label, x + 2, y + 1, x + w - 2, y + h - 1)
+    _ := fonts.draw_ui_text_cy(raster, tx, y, h, 12.0, fg, 255, true, &label, x + 2, y + 1, x + w - 2, y + h - 1)
 }
 
 pub fn draw_tonal_btn(
@@ -55,9 +55,9 @@ pub fn draw_tonal_btn(
     fg := fcore.sel_i(enabled, th.fg_rgb, fcore.blend_rgb(th.muted_rgb, th.surface_bg, 200))
     raster.fill_rounded_rect(x, y, w, h, rad, bg)
     raster.draw_rounded_border(x, y, w, h, rad, bdr)
-    tw := fonts.ui_text_width_styled(11.0, false, &label)
+    tw := fonts.ui_text_width_styled(12.0, false, &label)
     tx := x + fcore.max_i(4, (w - tw) / 2)
-    _ := fonts.draw_ui_text_cy(raster, tx, y, h, 11.0, fg, fcore.sel_i(enabled, fcore.sel_i(hov, 255, 240), 235), false, &label, x + 2, y + 1, x + w - 2, y + h - 1)
+    _ := fonts.draw_ui_text_cy(raster, tx, y, h, 12.0, fg, fcore.sel_i(enabled, fcore.sel_i(hov, 255, 240), 235), false, &label, x + 2, y + 1, x + w - 2, y + h - 1)
 }
 
 pub fn draw_seg_group(
@@ -104,10 +104,10 @@ pub fn draw_seg_group(
             raster.fill_rect(sx0, y + 6, 1, fcore.max_i(2, h - 12), fcore.blend_rgb(bdr, track_bg, 140))
         }
         lbl := labels[i] + ""
-        tw := fonts.ui_text_width_styled(11.0, is_act, &lbl)
+        tw := fonts.ui_text_width_styled(12.0, is_act, &lbl)
         tx := sx0 + fcore.max_i(3, (sw - tw) / 2)
         fg := fcore.sel_i(is_act || is_hov, th.fg_rgb, th.muted_rgb)
-        _ := fonts.draw_ui_text_cy(raster, tx, y + 2, h - 4, 11.0, fg, fcore.sel_i(is_act, 255, fcore.sel_i(is_hov, 245, 225)), is_act, &lbl, sx0 + 2, y + 2, sx0 + sw - 2, y + h - 2)
+        _ := fonts.draw_ui_text_cy(raster, tx, y + 2, h - 4, 12.0, fg, fcore.sel_i(is_act, 255, fcore.sel_i(is_hov, 245, 225)), is_act, &lbl, sx0 + 2, y + 2, sx0 + sw - 2, y + h - 2)
     }
 }
 
@@ -142,7 +142,7 @@ pub fn draw_toggle_chip(
         raster.fill_circle(x + 11, cy, 4, bdr)
         raster.fill_circle(x + 11, cy, 3, bg)
     }
-    _ := fonts.draw_ui_text_cy(raster, x + 21, y, h, 11.0, fg, fcore.sel_i(active, 255, fcore.sel_i(hov, 245, 225)), active, &label, x + 19, y + 1, x + w - 4, y + h - 1)
+    _ := fonts.draw_ui_text_cy(raster, x + 21, y, h, 12.0, fg, fcore.sel_i(active, 255, fcore.sel_i(hov, 245, 225)), active, &label, x + 19, y + 1, x + w - 4, y + h - 1)
 }
 
 pub fn draw_input_box(
@@ -170,9 +170,9 @@ pub fn draw_input_box(
     $end_x := x + fcore.sel_i(is_mono, 8, 10)
     if disp.len > 0 {
         if is_mono {
-            end_x = fonts.draw_mono_text_cy(raster, x + 8, y, h, 11.0, col, 250, false, &disp, x + 4, y + 1, x + w - 6, y + h - 1)
+            end_x = fonts.draw_mono_text_cy(raster, x + 8, y, h, 12.0, col, 250, false, &disp, x + 4, y + 1, x + w - 6, y + h - 1)
         } else {
-            end_x = fonts.draw_ui_text_cy(raster, x + 10, y, h, 11.5, col, 250, false, &disp, x + 6, y + 1, x + w - 6, y + h - 1)
+            end_x = fonts.draw_ui_text_cy(raster, x + 10, y, h, 12.0, col, 250, false, &disp, x + 6, y + 1, x + w - 6, y + h - 1)
         }
     }
     if focused {
@@ -193,7 +193,7 @@ pub fn draw_keycap(
 ) int {
     if text.len == 0 { << right_x }
     bdr := fcore.effective_border_rgb(th)
-    tw := fonts.mono_text_width(10.0, text)
+    tw := fonts.mono_text_width(11.0, text)
     kw := tw + 12
     kh := 20
     kx := right_x - kw
@@ -203,6 +203,6 @@ pub fn draw_keycap(
     kfg := fcore.sel_i(active, th.fg_rgb, th.muted_rgb)
     raster.fill_rounded_rect(kx, ky, kw, kh, 4, kbg)
     raster.draw_rounded_border(kx, ky, kw, kh, 4, kbdr)
-    _ := fonts.draw_mono_text_cy(raster, kx + 6, ky, kh, 10.0, kfg, fcore.sel_i(active, 255, 225), false, text, kx + 2, ky, kx + kw - 2, ky + kh)
+    _ := fonts.draw_mono_text_cy(raster, kx + 6, ky, kh, 11.0, kfg, fcore.sel_i(active, 255, 225), false, text, kx + 2, ky, kx + kw - 2, ky + kh)
     << kx
 }

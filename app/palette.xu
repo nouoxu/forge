@@ -46,6 +46,12 @@ pub fn palette_all_actions() []PaletteAction {
         PaletteAction{id: "scrollbar:classic", label: "Scrollbar: Classic Track", hint: "Surface"},
         PaletteAction{id: "scrollbar:hidden", label: "Scrollbar: Hidden", hint: "Surface"},
         PaletteAction{id: "open_prefs", label: "Open Editor Settings", hint: plat.platform_shortcut(",")},
+        PaletteAction{id: "open_system_settings", label: "Open Xu System Settings (assets)", hint: "System"},
+        PaletteAction{id: "open_app_store", label: "Open Xu App Store (assets)", hint: "Store"},
+        PaletteAction{id: "open_about", label: "About Forge & Feedback (support@ripetap.com)", hint: "About"},
+        PaletteAction{id: "open_sponsor", label: "Sponsor RipeTap (QR Code)", hint: "Sponsor"},
+        PaletteAction{id: "select_code_font", label: "Select Code Font (System Fonts)...", hint: "Font"},
+        PaletteAction{id: "select_ui_font", label: "Select UI Font (System Fonts)...", hint: "Font"},
         PaletteAction{id: "open_updates", label: "Open Software Updates Panel", hint: "Update"},
         PaletteAction{id: "check_updates", label: "Check for Updates (SHA-256 Verified)", hint: "Update"},
         PaletteAction{id: "install_update", label: "Download & Install Latest Update", hint: "Update"},
@@ -288,6 +294,18 @@ pub fn execute_palette_action(a $&ForgeApp, act_id &string) {
     } else if *act_id == "open_prefs" {
         a.prefs_open = true
         a.prefs_tab = 1
+    } else if *act_id == "open_system_settings" {
+        _ := plat.platform_open_system_settings()
+    } else if *act_id == "open_app_store" {
+        _ := plat.platform_open_app_store()
+    } else if *act_id == "open_about" {
+        a.open_about_modal()
+    } else if *act_id == "open_sponsor" {
+        a.open_sponsor_modal()
+    } else if *act_id == "select_code_font" {
+        a.open_font_picker(0)
+    } else if *act_id == "select_ui_font" {
+        a.open_font_picker(1)
     } else if *act_id == "open_updates" {
         a.prefs_open = true
         a.prefs_tab = 2
@@ -516,7 +534,7 @@ pub fn render_command_palette(raster $&plat.SwRaster, fonts $&frend.FontContext,
         lbl := items[idx].label
         hint := items[idx].hint
         kx := draw_keycap(raster, fonts, th, px + pw - 20, ry, 28, &hint, is_sel)
-        _ := fonts.draw_ui_text_cy(raster, px + 22, ry, 28, 12.0, th.fg_rgb, fcore.sel_i(is_sel || is_hov, 255, 228), is_sel, &lbl, px + 18, ry, kx - 10, ry + 28)
+        _ := fonts.draw_ui_text_cy(raster, px + 22, ry, 28, 13.0, th.fg_rgb, fcore.sel_i(is_sel || is_hov, 255, 228), is_sel, &lbl, px + 18, ry, kx - 10, ry + 28)
         row_i += 1
     }
 }
@@ -573,15 +591,15 @@ pub fn render_quick_open(raster $&plat.SwRaster, fonts $&frend.FontContext, app 
         }
         ltag0 := fsyn.language_name(fsyn.detect_language(&fp))
         ltag := fcore.sel_s(sz >= 0, fcore.format_file_size(sz) + " · " + ltag0, ltag0)
-        lw := fonts.mono_text_width(10.5, &ltag)
+        lw := fonts.mono_text_width(11.5, &ltag)
         tag_x := px + pw - 22 - lw
         raster.fill_circle(px + 22, ry + 14, 3, file_indicator_color(&fp, th))
-        bx_end := fonts.draw_ui_text_cy(raster, px + 32, ry, 28, 12.0, th.fg_rgb, fcore.sel_i(is_sel || is_hov, 255, 232), is_sel, &base, px + 28, ry, tag_x - 10, ry + 28)
+        bx_end := fonts.draw_ui_text_cy(raster, px + 32, ry, 28, 13.0, th.fg_rgb, fcore.sel_i(is_sel || is_hov, 255, 232), is_sel, &base, px + 28, ry, tag_x - 10, ry + 28)
         if dir_p.len > 0 && dir_p != "." && bx_end + 24 < tag_x - 10 {
             dir_disp := "  " + dir_p
-            _ := fonts.draw_ui_text_cy(raster, bx_end, ry, 28, 11.0, th.muted_rgb, 185, false, &dir_disp, bx_end, ry, tag_x - 10, ry + 28)
+            _ := fonts.draw_ui_text_cy(raster, bx_end, ry, 28, 11.5, th.muted_rgb, 185, false, &dir_disp, bx_end, ry, tag_x - 10, ry + 28)
         }
-        _ := fonts.draw_mono_text_cy(raster, tag_x, ry, 28, 10.5, th.muted_rgb, 220, false, &ltag, tag_x - 2, ry, px + pw - 16, ry + 28)
+        _ := fonts.draw_mono_text_cy(raster, tag_x, ry, 28, 11.5, th.muted_rgb, 220, false, &ltag, tag_x - 2, ry, px + pw - 16, ry + 28)
         row_i += 1
     }
 }

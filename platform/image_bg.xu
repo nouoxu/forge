@@ -40,3 +40,8 @@ pub fn platform_load_logo_image() BgImage {
     p := platform_find_asset("logo.png")
     << platform_load_bg_image(&p)
 }
+
+pub fn platform_load_sponsor_qr_image() BgImage {
+    p := platform_find_asset("sponsor_qr.png")
+    << platform_load_bg_image(&p)
+}

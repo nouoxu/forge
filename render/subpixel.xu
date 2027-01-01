@@ -1,0 +1,328 @@
+@forge/render
+
+fcore #forge/core
+plat #forge/platform
+#math
+#ui/font
+
+const SP_BUCKETS = 4096
+
+pub struct SubpixelEntry {
+    pub has_ink bool
+    pub x int
+    pub y int
+    pub w int
+    pub h int
+    pub offset_x int
+    pub offset_y int
+    pub advance_x f64
+}
+
+struct SubpixelKey {
+    font_id int
+    glyph_id int
+    px_q int
+}
+
+pub struct SubpixelAtlas {
+    pub width int
+    pub height int
+    pub max_width int
+    pub max_height int
+    pub pixels []u8
+    cur_x int
+    cur_y int
+    shelf_h int
+    keys []SubpixelKey
+    entries []SubpixelEntry
+    buckets []int
+}
+
+pub fn build_dark_text_lut() []int {
+    $lut := []int{}
+    for i in 0:256 {
+        v := int(math.pow_f64(f64(i) / 255.0, 0.72) * 255.0 + 0.5)
+        lut.push(fcore.clamp_i(v, 0, 255))
+    }
+    << lut
+}
+
+pub fn build_light_text_lut() []int {
+    $lut := []int{}
+    for i in 0:256 {
+        v := int(math.pow_f64(f64(i) / 255.0, 0.86) * 255.0 + 0.5)
+        lut.push(fcore.clamp_i(v, 0, 255))
+    }
+    << lut
+}
+
+pub fn subpixel_atlas_new(w int, h int, max_w int, max_h int) SubpixelAtlas {
+    cw := fcore.max_i(64, w)
+    ch := fcore.max_i(64, h)
+    $pix := []u8{}
+    pix.resize_zero(cw * ch * 3)
+    $b := []int{}
+    b.resize_zero(SP_BUCKETS)
+    << SubpixelAtlas{
+        width: cw, height: ch,
+        max_width: fcore.max_i(cw, max_w),
+        max_height: fcore.max_i(ch, max_h),
+        pixels: pix,
+        cur_x: 1, cur_y: 1, shelf_h: 0,
+        keys: []SubpixelKey{},
+        entries: []SubpixelEntry{},
+        buckets: b
+    }
+}
+
+pub fn (a $&SubpixelAtlas) clear() {
+    a.cur_x = 1
+    a.cur_y = 1
+    a.shelf_h = 0
+    a.keys = []SubpixelKey{}
+    a.entries = []SubpixelEntry{}
+    for i in 0:a.buckets.len { a.buckets[i] = 0 }
+}
+
+fn (a $&SubpixelAtlas) grow(nw int, nh int) bool {
+    if nw <= a.width && nh <= a.height { << false }
+    if nw > a.max_width || nh > a.max_height { << false }
+    $np := []u8{}
+    np.resize_zero(nw * nh * 3)
+    row_bytes := a.width * 3
+    for ry in 0:a.height {
+        src_base := ry * row_bytes
+        dst_base := ry * nw * 3
+        for bi in 0:row_bytes {
+            np[dst_base + bi] = a.pixels[src_base + bi]
+        }
+    }
+    a.pixels = np
+    a.width = nw
+    a.height = nh
+    << true
+}
+
+fn sp_hash(fid int, gid int, px_q int) int {
+    h := (fid * 73856093) ^ (gid * 19349663) ^ (px_q * 83492791)
+    << h & (SP_BUCKETS - 1)
+}
+
+fn (a &SubpixelAtlas) lookup(fid int, gid int, px_q int) int {
+    $slot := sp_hash(fid, gid, px_q)
+    for _ in 0:SP_BUCKETS {
+        v := a.buckets[slot]
+        if v == 0 { << -1 }
+        idx := v - 1
+        if a.keys[idx].font_id == fid && a.keys[idx].glyph_id == gid && a.keys[idx].px_q == px_q {
+            << idx
+        }
+        slot = (slot + 1) & (SP_BUCKETS - 1)
+    }
+    << -1
+}
+
+fn (a $&SubpixelAtlas) insert_bucket(fid int, gid int, px_q int, idx int) {
+    $slot := sp_hash(fid, gid, px_q)
+    for _ in 0:SP_BUCKETS {
+        if a.buckets[slot] == 0 {
+            a.buckets[slot] = idx + 1
+            <<
+        }
+        slot = (slot + 1) & (SP_BUCKETS - 1)
+    }
+}
+
+fn (a $&SubpixelAtlas) pack_bitmap(bmp &font.SubpixelBitmap) SubpixelEntry {
+    if bmp.width <= 0 || bmp.height <= 0 || bmp.pixels.len < bmp.width * bmp.height * 3 {
+        << SubpixelEntry{has_ink: false, x: 0, y: 0, w: 0, h: 0, offset_x: bmp.offset_x, offset_y: bmp.offset_y, advance_x: bmp.advance_x}
+    }
+    if a.entries.len >= (SP_BUCKETS * 3) / 4 { a.clear() }
+    bw := bmp.width
+    bh := bmp.height
+    pad := 1
+    if a.cur_x + bw + pad > a.width {
+        a.cur_y += a.shelf_h + pad
+        a.cur_x = pad
+        a.shelf_h = 0
+    }
+    if a.cur_y + bh + pad > a.height {
+        $nw := a.width
+        $nh := a.height
+        if nw < a.max_width && nw <= nh { nw = fcore.min_i(a.max_width, nw * 2) }
+        else if nh < a.max_height { nh = fcore.min_i(a.max_height, nh * 2) }
+        else if nw < a.max_width { nw = fcore.min_i(a.max_width, nw * 2) }
+        if a.cur_y + bh + pad > nh || bw + pad * 2 > nw || !a.grow(nw, nh) {
+            a.clear()
+            if bw + pad * 2 > a.width || bh + pad * 2 > a.height {
+                << SubpixelEntry{has_ink: false, x: 0, y: 0, w: 0, h: 0, offset_x: bmp.offset_x, offset_y: bmp.offset_y, advance_x: bmp.advance_x}
+            }
+        }
+    }
+    px := a.cur_x
+    py := a.cur_y
+    $gy := 0
+    while gy < bh {
+        src_off := gy * bw * 3
+        dst_off := ((py + gy) * a.width + px) * 3
+        cnt := bw * 3
+        $bi := 0
+        while bi < cnt {
+            a.pixels[dst_off + bi] = bmp.pixels[src_off + bi]
+            bi += 1
+        }
+        gy += 1
+    }
+    a.cur_x += bw + pad
+    if bh > a.shelf_h { a.shelf_h = bh }
+    << SubpixelEntry{has_ink: true, x: px, y: py, w: bw, h: bh, offset_x: bmp.offset_x, offset_y: bmp.offset_y, advance_x: bmp.advance_x}
+}
+
+pub fn (a $&SubpixelAtlas) get_codepoint(stack &font.FontStack, cp int, px_size f64) SubpixelEntry {
+    g := stack.resolve(cp) >>> (err) {
+        _ := err
+        << SubpixelEntry{has_ink: false, x: 0, y: 0, w: 0, h: 0, offset_x: 0, offset_y: 0, advance_x: px_size * 0.5}
+    }
+    px_q := int(px_size * 10.0 + 0.5)
+    hit := a.lookup(g.font_id, g.glyph_id, px_q)
+    if hit >= 0 { << a.entries[hit] }
+    bmp := stack.rasterize_subpixel(g, px_size) >>> (err) {
+        _ := err
+        << SubpixelEntry{has_ink: false, x: 0, y: 0, w: 0, h: 0, offset_x: 0, offset_y: 0, advance_x: px_size * 0.5}
+    }
+    ent := a.pack_bitmap(&bmp)
+    idx := a.entries.len
+    a.keys.push(SubpixelKey{font_id: g.font_id, glyph_id: g.glyph_id, px_q: px_q})
+    a.entries.push(ent)
+    a.insert_bucket(g.font_id, g.glyph_id, px_q, idx)
+    << ent
+}
+
+pub fn blit_glyph_gray_px(
+    raster $&plat.SwRaster,
+    atl &font.GlyphAtlas,
+    entry &font.AtlasEntry,
+    pen_x int,
+    baseline_y int,
+    rgb int,
+    alpha int,
+    bold bool,
+    lut &[]int,
+    cx0 int,
+    cy0 int,
+    cx1 int,
+    cy1 int
+) {
+    if !entry.has_ink || alpha <= 0 { << }
+    gx0 := pen_x + entry.offset_x
+    gy0 := baseline_y + entry.offset_y
+    lx0 := fcore.clamp_i(cx0, 0, raster.width)
+    ly0 := fcore.clamp_i(cy0, 0, raster.height)
+    lx1 := fcore.clamp_i(cx1, 0, raster.width)
+    ly1 := fcore.clamp_i(cy1, 0, raster.height)
+    out_w := entry.w + fcore.sel_i(bold, 1, 0)
+    if gx0 + out_w <= lx0 || gx0 >= lx1 || gy0 + entry.h <= ly0 || gy0 >= ly1 { << }
+    raster.mark_dirty_rows(fcore.max_i(ly0, gy0), fcore.min_i(ly1, gy0 + entry.h))
+    use_lut := lut.len == 256
+    $gy := 0
+    while gy < entry.h {
+        py := gy0 + gy
+        if py >= ly0 && py < ly1 {
+            $gx := 0
+            while gx < out_w {
+                px := gx0 + gx
+                if px >= lx0 && px < lx1 {
+                    $c0 := 0
+                    if gx < entry.w { c0 = atl.sample_alpha(entry.x + gx, entry.y + gy) }
+                    $cov := c0
+                    if bold && gx > 0 {
+                        c1 := (atl.sample_alpha(entry.x + gx - 1, entry.y + gy) * 180) >> 8
+                        if c1 > cov { cov = c1 }
+                    }
+                    if cov > 0 {
+                        if use_lut { cov = lut[cov] }
+                        ea := (cov * alpha + 127) >> 8
+                        raster.put_pixel_blend_px(px, py, rgb, ea)
+                    }
+                }
+                gx += 1
+            }
+        }
+        gy += 1
+    }
+}
+
+pub fn blit_glyph_lcd_px(
+    raster $&plat.SwRaster,
+    atl &SubpixelAtlas,
+    entry &SubpixelEntry,
+    pen_x int,
+    baseline_y int,
+    rgb int,
+    alpha int,
+    bold bool,
+    lut &[]int,
+    cx0 int,
+    cy0 int,
+    cx1 int,
+    cy1 int
+) {
+    if !entry.has_ink || alpha <= 0 { << }
+    gx0 := pen_x + entry.offset_x
+    gy0 := baseline_y + entry.offset_y
+    lx0 := fcore.clamp_i(cx0, 0, raster.width)
+    ly0 := fcore.clamp_i(cy0, 0, raster.height)
+    lx1 := fcore.clamp_i(cx1, 0, raster.width)
+    ly1 := fcore.clamp_i(cy1, 0, raster.height)
+    out_w := entry.w + fcore.sel_i(bold, 1, 0)
+    if gx0 + out_w <= lx0 || gx0 >= lx1 || gy0 + entry.h <= ly0 || gy0 >= ly1 { << }
+    raster.mark_dirty_rows(fcore.max_i(ly0, gy0), fcore.min_i(ly1, gy0 + entry.h))
+    use_lut := lut.len == 256
+    $gy := 0
+    while gy < entry.h {
+        py := gy0 + gy
+        if py >= ly0 && py < ly1 {
+            row_off := (entry.y + gy) * atl.width + entry.x
+            $prev_b := 0
+            $gx := 0
+            while gx < out_w {
+                px := gx0 + gx
+                $r0 := 0
+                $g0 := 0
+                $b0 := 0
+                if gx < entry.w {
+                    off := (row_off + gx) * 3
+                    r0 = int(atl.pixels[off]) & 255
+                    g0 = int(atl.pixels[off + 1]) & 255
+                    b0 = int(atl.pixels[off + 2]) & 255
+                }
+                if px >= lx0 && px < lx1 {
+                    $cr := r0
+                    $cg := g0
+                    $cb := b0
+                    if bold {
+                        if prev_b > cr { cr = prev_b }
+                        if r0 > cg { cg = r0 }
+                        if g0 > cb { cb = g0 }
+                    }
+                    if cr > 0 || cg > 0 || cb > 0 {
+                        if use_lut {
+                            cr = lut[cr]
+                            cg = lut[cg]
+                            cb = lut[cb]
+                        }
+                        if alpha < 255 {
+                            cr = (cr * alpha + 127) >> 8
+                            cg = (cg * alpha + 127) >> 8
+                            cb = (cb * alpha + 127) >> 8
+                        }
+                        raster.put_pixel_lcd_px(px, py, rgb, cr, cg, cb)
+                    }
+                }
+                prev_b = b0
+                gx += 1
+            }
+        }
+        gy += 1
+    }
+}

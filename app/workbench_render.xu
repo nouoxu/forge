@@ -36,7 +36,7 @@ fn render_sidebar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
     ws_hov := fcore.rect_contains(side_x + 6, top_y + 5, side_w - 60, SIDEBAR_HDR_H - 9, a.hover_x, a.hover_y)
     if ws_hov { raster.fill_rounded_rect(side_x + 6, top_y + 5, side_w - 60, SIDEBAR_HDR_H - 9, 4, th.elevated_bg) }
     hdr_fg := fcore.sel_i(ws_hov, th.fg_rgb, fcore.blend_rgb(th.fg_rgb, th.muted_rgb, 140))
-    _ := fonts.draw_ui_text_cy(raster, side_x + 14, top_y, SIDEBAR_HDR_H, 11.5, hdr_fg, 250, true, &ws_lbl, side_x + 10, top_y, side_x + side_w - 58, top_y + SIDEBAR_HDR_H)
+    _ := fonts.draw_ui_text_cy(raster, side_x + 14, top_y, SIDEBAR_HDR_H, 12.5, hdr_fg, 250, true, &ws_lbl, side_x + 10, top_y, side_x + side_w - 58, top_y + SIDEBAR_HDR_H)
 
     ofx := side_x + side_w - 52
     rfy := top_y + 6
@@ -102,17 +102,17 @@ fn render_sidebar(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp
             }
             fcol := fcore.blend_rgb(th.accent_rgb, th.muted_rgb, 96)
             raster.draw_vec_folder(indent + 11, ry + (row_h - 9) / 2, fcol, nd.expanded)
-            _ := fonts.draw_ui_text_cy(raster, indent + 28, ry, row_h, 12.0, th.fg_rgb, 240, false, &nd.name, indent + 26, ry, side_x + side_w - 10, ry + row_h)
+            _ := fonts.draw_ui_text_cy(raster, indent + 28, ry, row_h, 12.5, th.fg_rgb, 240, false, &nd.name, indent + 26, ry, side_x + side_w - 10, ry + row_h)
         } else {
             fcol := file_indicator_color(&nd.path, th)
             raster.fill_circle(indent + 6, ry + row_h / 2, 3, fcol)
             inact_fg := fcore.blend_rgb(th.fg_rgb, th.muted_rgb, 110)
             ncol := fcore.sel_i(is_act, th.fg_rgb, fcore.sel_i(is_hov, th.fg_rgb, inact_fg))
             sz_s := fcore.format_file_size(nd.size)
-            sz_w := fonts.mono_text_width(10.0, &sz_s)
+            sz_w := fonts.mono_text_width(11.0, &sz_s)
             sz_x := side_x + side_w - 12 - sz_w
-            _ := fonts.draw_ui_text_cy(raster, indent + 16, ry, row_h, 12.0, ncol, fcore.sel_i(is_act, 255, 238), is_act, &nd.name, indent + 14, ry, sz_x - 6, ry + row_h)
-            _ := fonts.draw_mono_text_cy(raster, sz_x, ry, row_h, 10.0, th.muted_rgb, fcore.sel_i(is_act || is_hov, 225, 170), false, &sz_s, sz_x - 2, ry, side_x + side_w - 6, ry + row_h)
+            _ := fonts.draw_ui_text_cy(raster, indent + 16, ry, row_h, 12.5, ncol, fcore.sel_i(is_act, 255, 238), is_act, &nd.name, indent + 14, ry, sz_x - 6, ry + row_h)
+            _ := fonts.draw_mono_text_cy(raster, sz_x, ry, row_h, 11.0, th.muted_rgb, fcore.sel_i(is_act || is_hov, 225, 170), false, &sz_s, sz_x - 2, ry, side_x + side_w - 6, ry + row_h)
         }
         i += 1
     }
@@ -198,6 +198,7 @@ fn render_find_or_goto(raster $&plat.SwRaster, fonts $&frend.FontContext, a &For
 }
 
 pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) {
+    fonts.set_render_scale(raster.eff_scale())
     _ := fonts.apply_custom_fonts(&a.theme.mono_font, &a.theme.ui_font)
     _ := fonts.apply_typography(a.cfg.font_size, a.cfg.line_height_pct)
     a.ensure_bg_image_loaded()
@@ -302,7 +303,8 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
                 fi18n.tr(a.locale, "forge.split_right_tip") + " (" + plat.platform_shortcut("\\") + ")",
                 fi18n.tr(a.locale, "forge.btn_sidebar") + " (" + plat.platform_shortcut("B") + ")",
                 fi18n.tr(a.locale, "forge.btn_palette") + " (" + plat.platform_shortcut("K") + ")",
-                fi18n.tr(a.locale, "forge.btn_prefs") + " (" + plat.platform_shortcut(",") + ")"
+                fi18n.tr(a.locale, "forge.btn_prefs") + " (" + plat.platform_shortcut(",") + ")",
+                fcore.sel_s(a.locale == fi18n.LOCALE_ZH, "关于天工", "About Forge")
             ]
             for bi in 0:TOOLBAR_BTN_COUNT {
                 bx := toolbar_btn_x(a.width, bi)
@@ -337,8 +339,10 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
     if a.quick_open { render_quick_open(raster, fonts, a) }
     if a.palette_open { render_command_palette(raster, fonts, a) }
     if a.ws_modal.open { render_workspace_modal(raster, fonts, a) }
+    if a.font_picker.open { render_font_picker_modal(raster, fonts, a) }
     if a.save_as_open { render_save_as_modal(raster, fonts, a) }
     if a.confirm_mode != 0 { render_confirm_close_modal(raster, fonts, a) }
+    if a.about_modal_mode > 0 { render_about_modal(raster, fonts, a) }
     if a.ctx_menu.open { render_context_menu(raster, fonts, a) }
     render_forge_tab_drag_overlay(raster, fonts, a)
     if a.drop_hovering { render_drop_overlay(raster, fonts, a) }

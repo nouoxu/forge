@@ -52,6 +52,7 @@ test:
 	$(XU) run tests/perf_test.xu
 	$(XU) run tests/updater_test.xu
 	$(XU) run tests/tab_drag_test.xu
+	$(XU) run tests/clarity_fonts_test.xu
 
 bench:
 	@mkdir -p build

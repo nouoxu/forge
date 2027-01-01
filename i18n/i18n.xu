@@ -186,6 +186,21 @@ pub fn tr(loc int, key string) string {
     if key == "forge.lbl_theme" { << tr3(loc, "Color Scheme", "配色主题", "テーマ") }
     if key == "forge.lbl_chrome" { << tr3(loc, "Window Chrome", "窗口布局", "ウィンドウ構成") }
     if key == "forge.lbl_font" { << tr3(loc, "Font & Line Height", "字号与行高", "フォントと行間") }
+    if key == "forge.font_code_short" { << tr3(loc, "Code", "代码", "コード") }
+    if key == "forge.font_ui_short" { << tr3(loc, "UI", "界面", "UI") }
+    if key == "forge.font_builtin" { << tr3(loc, "Built-in", "内置默认", "内蔵") }
+    if key == "forge.font_picker_title" { << tr3(loc, "Select Font", "选择字体", "フォント選択") }
+    if key == "forge.font_picker_ph" { << tr3(loc, "Search system fonts...", "搜索系统字体名称...", "システムフォントを検索...") }
+    if key == "forge.font_tab_code" { << tr3(loc, "Code Font", "代码字体", "コードフォント") }
+    if key == "forge.font_tab_ui" { << tr3(loc, "UI Font", "界面字体", "UI フォント") }
+    if key == "forge.font_mono_only" { << tr3(loc, "Mono Only", "仅等宽", "等幅のみ") }
+    if key == "forge.font_all" { << tr3(loc, "All Fonts", "全部", "すべて") }
+    if key == "forge.font_tag_mono" { << tr3(loc, "Mono", "等宽", "等幅") }
+    if key == "forge.font_tag_cjk" { << tr3(loc, "CJK", "中文", "CJK") }
+    if key == "forge.font_tag_builtin" { << tr3(loc, "Default", "内置", "内蔵") }
+    if key == "forge.font_empty" { << tr3(loc, "No matching fonts found", "未找到匹配的字体", "一致するフォントがありません") }
+    if key == "forge.font_keys" { << tr3(loc, "Up/Down Preview · Enter Apply · Esc Cancel", "↑↓ 实时预览 · Enter 应用 · Esc 取消", "↑↓ プレビュー · Enter 適用 · Esc 取消") }
+    if key == "forge.font_applied" { << tr3(loc, "Font applied", "已切换字体", "フォントを変更しました") }
     if key == "forge.lbl_editor" { << tr3(loc, "Indent & Cursor", "缩进与光标", "インデントとカーソル") }
     if key == "forge.lbl_views" { << tr3(loc, "View Toggles", "视图开关", "表示切替") }
     if key == "forge.lbl_tabbar_accent" { << tr3(loc, "Tab Bar & Accent", "标签位置与强调色", "タブ位置とアクセント") }

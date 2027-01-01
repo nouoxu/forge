@@ -783,7 +783,10 @@ fn main() {
             has_removed = true
         }
     }
-    s.check(!has_removed && fapp.TOOLBAR_BTN_COUNT == 6, "execution and output panel actions removed from palette and toolbar")
+    s.check(!has_removed && fapp.TOOLBAR_BTN_COUNT == 7, "execution and output panel actions removed from palette and toolbar; About button added at top-right")
+    _ := ra.handle_pointer_down(fapp.toolbar_btn_x(ra.width, 6) + 10, fapp.TOOLBAR_BTN_Y + 8, 0, $&fonts)
+    s.check(ra.about_modal_mode == 1, "top-right About button opens About modal")
+    ra.close_about_modal()
 
     println("[WORKBENCH-TEST] passed=" + str(s.passed) + " failed=" + str(s.failed))
     if s.failed > 0 { <<< 1 }

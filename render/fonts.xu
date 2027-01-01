@@ -2,6 +2,7 @@
 
 fcore #forge/core
 plat #forge/platform
+#math
 #ui/font
 
 pub const XI_NEW_FILE = 0xE9C3
@@ -15,6 +16,7 @@ pub const XI_FOLDER = 0xE9B7
 pub const XI_FILE = 0xE9C0
 pub const XI_PALETTE = 0xE9F6
 pub const XI_SETTINGS = 0xEA4B
+pub const XI_INFO = 0xEA28
 pub const XI_TERMINAL = 0xE931
 pub const XI_REFRESH = 0xE960
 pub const XI_FOLDER_OPEN = 0xE9C7
@@ -23,8 +25,13 @@ pub const XI_FOLDER_CLOSED = 0xE9C8
 pub struct FontContext {
     pub ui_stack font.FontStack
     pub ui_atlases []font.GlyphAtlas
+    pub ui_lcd []SubpixelAtlas
     pub mono_stack font.FontStack
     pub mono_atlases []font.GlyphAtlas
+    pub mono_lcd []SubpixelAtlas
+    pub lut_dark []int
+    pub lut_light []int
+    pub render_scale f64
     pub font_size int
     pub line_height_pct int
     pub mono_px f64
@@ -43,6 +50,27 @@ pub fn xi_icon(cp int) string {
     << out
 }
 
+fn is_light_fg_rgb(rgb int) bool {
+    lum := ((rgb >> 16) & 255) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114
+    << lum >= 128000
+}
+
+fn atlas_get_cp(atl $&font.GlyphAtlas, stack &font.FontStack, cp int, px_size f64) font.AtlasEntry {
+    << atl.get_codepoint(stack, cp, px_size) >>> (err) {
+        _ := err
+        atl.clear()
+        << atl.get_codepoint(stack, cp, px_size) >>> (e2) {
+            _ := e2
+            << font.AtlasEntry{
+                font_id: 0, glyph_id: 0, px_size_q: 0,
+                x: 0, y: 0, w: 0, h: 0,
+                offset_x: 0, offset_y: 0, advance_x: px_size * 0.5,
+                u0: 0.0, v0: 0.0, u1: 0.0, v1: 0.0, has_ink: false
+            }
+        }
+    }
+}
+
 fn load_ttf_into(stack $&font.FontStack, asset_name string, face_id int) {
     raw := plat.platform_read_asset_bytes(asset_name)
     if raw.len <= 500 { << }
@@ -54,13 +82,29 @@ fn load_ttf_into(stack $&font.FontStack, asset_name string, face_id int) {
     _ := stack.add_face(face)
 }
 
+fn split_font_path_index(file_path &string, out_idx $&int) string {
+    *out_idx = 0
+    hash_i := fcore.last_index_of_byte(file_path, 35)
+    if hash_i > 0 && hash_i + 1 < file_path.len {
+        tail := (*file_path)[hash_i + 1 : file_path.len]
+        idx := fcore.parse_int_def(&tail, -1)
+        if idx >= 0 && idx <= 24 {
+            *out_idx = idx
+            << (*file_path)[0:hash_i]
+        }
+    }
+    << *file_path + ""
+}
+
 fn load_ttf_from_path(stack $&font.FontStack, file_path &string, face_id int) bool {
     if file_path.len == 0 { << false }
-    ep := plat.platform_expand_path(file_path)
+    $font_idx := 0
+    raw_path := split_font_path_index(file_path, $&font_idx)
+    ep := plat.platform_expand_path(&raw_path)
     raw := plat.try_read(ep, "")
     if raw.len <= 500 { << false }
     bytes := font.bytes_from_string(&raw)
-    face := font.parse_ttf(&bytes, 0, face_id) >>> (err) {
+    face := font.parse_ttf(&bytes, font_idx, face_id) >>> (err) {
         _ := err
         << false
     }
@@ -68,18 +112,28 @@ fn load_ttf_from_path(stack $&font.FontStack, file_path &string, face_id int) bo
     << true
 }
 
+fn new_lcd_atlases() []SubpixelAtlas {
+    if !plat.platform_is_hosted() { << []SubpixelAtlas{} }
+    << [subpixel_atlas_new(512, 256, 2048, 1024)]
+}
+
 fn font_context_fallback(sz int) FontContext {
     << FontContext{
         ui_stack: font.new_font_stack(),
         ui_atlases: []font.GlyphAtlas{},
+        ui_lcd: []SubpixelAtlas{},
         mono_stack: font.new_font_stack(),
         mono_atlases: []font.GlyphAtlas{},
+        mono_lcd: []SubpixelAtlas{},
+        lut_dark: build_dark_text_lut(),
+        lut_light: build_light_text_lut(),
+        render_scale: 1.0,
         font_size: sz,
-        line_height_pct: 125,
+        line_height_pct: 130,
         mono_px: f64(sz),
-        cell_w: 8,
-        cell_h: 22,
-        ascent: 15,
+        cell_w: 9,
+        cell_h: 26,
+        ascent: 19,
         custom_mono_path: "",
         custom_ui_path: "",
         load_full_cjk: false,
@@ -114,7 +168,7 @@ pub fn font_context_new(font_size int, line_pct int, load_full_cjk bool) FontCon
     if !populate_font_stack($&ustack, &empty_p, 10, "font.ttf", load_full_cjk) {
         << font_context_fallback(sz)
     }
-    uatlas := font.new_glyph_atlas(512, 512, 1024, 1024) >>> (err) {
+    uatlas := font.new_glyph_atlas(512, 512, 2048, 2048) >>> (err) {
         _ := err
         << font_context_fallback(sz)
     }
@@ -122,22 +176,26 @@ pub fn font_context_new(font_size int, line_pct int, load_full_cjk bool) FontCon
     if !populate_font_stack($&mstack, &empty_p, 11, "mono.ttf", load_full_cjk) {
         << font_context_fallback(sz)
     }
-    matlas := font.new_glyph_atlas(512, 512, 1024, 1024) >>> (err) {
+    matlas := font.new_glyph_atlas(512, 512, 2048, 2048) >>> (err) {
         _ := err
         << font_context_fallback(sz)
     }
-
     $fc := FontContext{
         ui_stack: ustack,
         ui_atlases: [uatlas],
+        ui_lcd: new_lcd_atlases(),
         mono_stack: mstack,
         mono_atlases: [matlas],
+        mono_lcd: new_lcd_atlases(),
+        lut_dark: build_dark_text_lut(),
+        lut_light: build_light_text_lut(),
+        render_scale: 1.0,
         font_size: 0,
         line_height_pct: 0,
         mono_px: f64(sz),
-        cell_w: 8,
-        cell_h: 22,
-        ascent: 15,
+        cell_w: 9,
+        cell_h: 26,
+        ascent: 19,
         custom_mono_path: "",
         custom_ui_path: "",
         load_full_cjk: load_full_cjk,
@@ -145,6 +203,18 @@ pub fn font_context_new(font_size int, line_pct int, load_full_cjk bool) FontCon
     }
     _ := fc.apply_typography(sz, line_pct)
     << fc
+}
+
+pub fn (fc $&FontContext) set_render_scale(scale f64) {
+    $sc := scale
+    if sc < 1.0 { sc = 1.0 }
+    if sc > 4.0 { sc = 4.0 }
+    fc.render_scale = sc
+}
+
+pub fn (fc &FontContext) eff_scale() f64 {
+    if fc.render_scale > 0.01 { << fc.render_scale }
+    << 1.0
 }
 
 pub fn (fc $&FontContext) apply_custom_fonts(mono_path &string, ui_path &string) bool {
@@ -159,7 +229,7 @@ pub fn (fc $&FontContext) apply_custom_fonts(mono_path &string, ui_path &string)
     if !populate_font_stack($&ustack, ui_path, 10, "font.ttf", fc.load_full_cjk) {
         << false
     }
-    uatlas := font.new_glyph_atlas(512, 512, 1024, 1024) >>> (err) {
+    uatlas := font.new_glyph_atlas(512, 512, 2048, 2048) >>> (err) {
         _ := err
         << false
     }
@@ -167,7 +237,7 @@ pub fn (fc $&FontContext) apply_custom_fonts(mono_path &string, ui_path &string)
     if !populate_font_stack($&mstack, mono_path, 11, "mono.ttf", fc.load_full_cjk) {
         << false
     }
-    matlas := font.new_glyph_atlas(512, 512, 1024, 1024) >>> (err) {
+    matlas := font.new_glyph_atlas(512, 512, 2048, 2048) >>> (err) {
         _ := err
         << false
     }
@@ -176,8 +246,10 @@ pub fn (fc $&FontContext) apply_custom_fonts(mono_path &string, ui_path &string)
     prev_lh := fc.line_height_pct
     fc.ui_stack = ustack
     fc.ui_atlases = [uatlas]
+    fc.ui_lcd = new_lcd_atlases()
     fc.mono_stack = mstack
     fc.mono_atlases = [matlas]
+    fc.mono_lcd = new_lcd_atlases()
     fc.font_size = 0
     _ := fc.apply_typography(prev_sz, prev_lh)
     << true
@@ -209,65 +281,20 @@ pub fn (fc $&FontContext) apply_typography(new_size int, line_pct int) bool {
         fc.ascent = asc + (fc.cell_h - base_h) / 2
         << true
     }
-    natural_h := fcore.max_i(sz + 2, int(lm.ascent - lm.descent + lm.line_gap + 1.0))
+    natural_h := fcore.max_i(sz + 2, int(lm.ascent + lm.descent + lm.line_gap + 1.0))
     scaled_h := fcore.max_i(sz + 4, (natural_h * lh + 50) / 100)
     extra_y := fcore.max_i(0, scaled_h - natural_h)
     fc.cell_h = scaled_h
     fc.ascent = fcore.max_i(10, int(lm.ascent + 0.5) + extra_y / 2)
 
-    m_ent := fc.mono_atlases[0].get_codepoint(&fc.mono_stack, 77, px) >>> (err) {
-        _ := err
-        fc.cell_w = base_w
-        << true
-    }
+    m_ent := atlas_get_cp($&fc.mono_atlases[0], &fc.mono_stack, 77, px)
     if m_ent.advance_x > 4.0 { base_w = fcore.max_i(6, int(m_ent.advance_x + 0.5)) }
     fc.cell_w = base_w
     << true
 }
 
-fn blit_glyph_entry(
-    raster $&plat.SwRaster,
-    atl &font.GlyphAtlas,
-    entry &font.AtlasEntry,
-    pen_x int,
-    baseline_y int,
-    rgb int,
-    alpha int,
-    bold bool,
-    cx0 int,
-    cy0 int,
-    cx1 int,
-    cy1 int
-) {
-    if !entry.has_ink || alpha <= 0 { << }
-    gx0 := pen_x + entry.offset_x
-    gy0 := baseline_y + entry.offset_y
-    lx0 := fcore.clamp_i(cx0, 0, raster.width)
-    ly0 := fcore.clamp_i(cy0, 0, raster.height)
-    lx1 := fcore.clamp_i(cx1, 0, raster.width)
-    ly1 := fcore.clamp_i(cy1, 0, raster.height)
-    if gx0 + entry.w + 2 <= lx0 || gx0 - 1 >= lx1 || gy0 + entry.h <= ly0 || gy0 >= ly1 { << }
-    raster.mark_dirty_rows(fcore.max_i(ly0, gy0), fcore.min_i(ly1, gy0 + entry.h))
-    $gy := 0
-    while gy < entry.h {
-        py := gy0 + gy
-        if py >= ly0 && py < ly1 {
-            $gx := 0
-            while gx < entry.w {
-                cov := atl.sample_alpha(entry.x + gx, entry.y + gy)
-                if cov > 0 {
-                    ea := (cov * alpha + 127) >> 8
-                    px := gx0 + gx
-                    if px >= lx0 && px < lx1 { raster.put_pixel_blend(px, py, rgb, ea) }
-                    if bold && px + 1 >= lx0 && px + 1 < lx1 {
-                        raster.put_pixel_blend(px + 1, py, rgb, (ea * 145) >> 8)
-                    }
-                }
-                gx += 1
-            }
-        }
-        gy += 1
-    }
+fn use_lcd_cp(sc f64, cp int, has_lcd bool) bool {
+    << has_lcd && plat.platform_is_hosted() && sc <= 1.35 && !(cp >= 0xE000 && cp <= 0xF8FF)
 }
 
 pub fn (fc $&FontContext) draw_mono_span(
@@ -287,13 +314,21 @@ pub fn (fc $&FontContext) draw_mono_span(
     if !fc.ready || fc.mono_atlases.len == 0 || text.len == 0 { << start_vcol }
     $ts := fcore.clamp_i(tab_size, 1, 16)
     if ts <= 0 { ts = 4 }
+    sc := raster.eff_scale()
+    phys_px := fc.mono_px * sc
     cw := fc.cell_w
-    baseline := y_px + fc.ascent
+    baseline_px := raster.px_y(y_px) + int(f64(fc.ascent) * sc + 0.5)
+    pcx0 := raster.px_x(cx0)
+    pcy0 := raster.px_y(cy0)
+    pcx1 := raster.px_x(cx1)
+    pcy1 := raster.px_y(cy1)
+    has_lcd := fc.mono_lcd.len > 0
+    light_fg := is_light_fg_rgb(rgb)
     $vcol := start_vcol
     $pos := 0
     while pos < text.len {
-        pen_x := x_px + vcol * cw
-        if pen_x >= cx1 {
+        pen_x_px := raster.px_x(x_px + vcol * cw)
+        if pen_x_px >= pcx1 {
             $step := 1
             cp := fcore.utf8_decode_at(text, pos, $&step)
             if step <= 0 { <- }
@@ -317,119 +352,120 @@ pub fn (fc $&FontContext) draw_mono_span(
             vcol += dw
             ->
         }
-        span_w := cw * fcore.max_i(1, dw)
-        if pen_x + span_w > cx0 {
-            entry := fc.mono_atlases[0].get_codepoint(&fc.mono_stack, cp, fc.mono_px) >>> (err) {
-                _ := err
-                vcol += dw
-                ->
+        span_end_px := raster.px_x(x_px + (vcol + fcore.max_i(1, dw)) * cw)
+        span_w_px := span_end_px - pen_x_px
+        if span_end_px > pcx0 {
+            if use_lcd_cp(sc, cp, has_lcd) {
+                ent := fc.mono_lcd[0].get_codepoint(&fc.mono_stack, cp, phys_px)
+                adv_px := int(ent.advance_x + 0.5)
+                $pad_x := 0
+                if dw == 2 && span_w_px > adv_px && adv_px > 0 { pad_x = (span_w_px - adv_px) / 2 }
+                if light_fg {
+                    blit_glyph_lcd_px(raster, &fc.mono_lcd[0], &ent, pen_x_px + pad_x, baseline_px, rgb, 255, bold, &fc.lut_dark, pcx0, pcy0, pcx1, pcy1)
+                } else {
+                    blit_glyph_lcd_px(raster, &fc.mono_lcd[0], &ent, pen_x_px + pad_x, baseline_px, rgb, 255, bold, &fc.lut_light, pcx0, pcy0, pcx1, pcy1)
+                }
+            } else {
+                ent := atlas_get_cp($&fc.mono_atlases[0], &fc.mono_stack, cp, phys_px)
+                adv_px := int(ent.advance_x + 0.5)
+                $pad_x := 0
+                if dw == 2 && span_w_px > adv_px && adv_px > 0 { pad_x = (span_w_px - adv_px) / 2 }
+                if light_fg {
+                    blit_glyph_gray_px(raster, &fc.mono_atlases[0], &ent, pen_x_px + pad_x, baseline_px, rgb, 255, bold, &fc.lut_dark, pcx0, pcy0, pcx1, pcy1)
+                } else {
+                    blit_glyph_gray_px(raster, &fc.mono_atlases[0], &ent, pen_x_px + pad_x, baseline_px, rgb, 255, bold, &fc.lut_light, pcx0, pcy0, pcx1, pcy1)
+                }
             }
-            adv := int(entry.advance_x + 0.5)
-            $pad_x := 0
-            if dw == 2 && span_w > adv && adv > 0 { pad_x = (span_w - adv) / 2 }
-            blit_glyph_entry(raster, &fc.mono_atlases[0], &entry, pen_x + pad_x, baseline, rgb, 255, bold, cx0, cy0, cx1, cy1)
         }
         vcol += dw
     }
     << vcol
 }
 
-fn draw_stack_text_at_baseline(
+fn draw_stack_text_at_baseline_px(
     raster $&plat.SwRaster,
     stack &font.FontStack,
     atl $&font.GlyphAtlas,
-    x int,
-    baseline int,
-    size f64,
+    lcd_list $&[]SubpixelAtlas,
+    lut_dark &[]int,
+    lut_light &[]int,
+    px_f f64,
+    baseline_px int,
+    phys_size f64,
+    sc f64,
     rgb int,
     alpha int,
     bold bool,
     text &string,
-    cx0 int,
-    cy0 int,
-    cx1 int,
-    cy1 int
+    pcx0 int,
+    pcy0 int,
+    pcx1 int,
+    pcy1 int
 ) int {
-    $pen_x := f64(x)
+    has_lcd := lcd_list.len > 0
+    light_fg := is_light_fg_rgb(rgb)
+    $pen_x := px_f
     $pos := 0
     while pos < text.len {
-        if int(pen_x) >= cx1 { <- }
+        if int(pen_x) >= pcx1 { <- }
         $step := 1
         cp := fcore.utf8_decode_at(text, pos, $&step)
         if step <= 0 { <- }
         pos += step
         if cp < 32 { -> }
-        entry := atl.get_codepoint(stack, cp, size) >>> (err) {
-            _ := err
-            ->
+        if use_lcd_cp(sc, cp, has_lcd) {
+            ent := lcd_list[0].get_codepoint(stack, cp, phys_size)
+            if light_fg {
+                blit_glyph_lcd_px(raster, &lcd_list[0], &ent, int(pen_x + 0.5), baseline_px, rgb, alpha, bold, lut_dark, pcx0, pcy0, pcx1, pcy1)
+            } else {
+                blit_glyph_lcd_px(raster, &lcd_list[0], &ent, int(pen_x + 0.5), baseline_px, rgb, alpha, bold, lut_light, pcx0, pcy0, pcx1, pcy1)
+            }
+            if bold { pen_x += ent.advance_x + 0.4 * sc }
+            else { pen_x += ent.advance_x }
+        } else {
+            ent := atlas_get_cp(atl, stack, cp, phys_size)
+            if light_fg {
+                blit_glyph_gray_px(raster, atl, &ent, int(pen_x + 0.5), baseline_px, rgb, alpha, bold, lut_dark, pcx0, pcy0, pcx1, pcy1)
+            } else {
+                blit_glyph_gray_px(raster, atl, &ent, int(pen_x + 0.5), baseline_px, rgb, alpha, bold, lut_light, pcx0, pcy0, pcx1, pcy1)
+            }
+            if bold { pen_x += ent.advance_x + 0.4 * sc }
+            else { pen_x += ent.advance_x }
         }
-        blit_glyph_entry(raster, atl, &entry, int(pen_x + 0.5), baseline, rgb, alpha, bold, cx0, cy0, cx1, cy1)
-        if bold { pen_x += entry.advance_x + 0.4 }
-        else { pen_x += entry.advance_x }
     }
-    << int(pen_x + 0.5)
+    << int(pen_x / sc + 0.5)
 }
 
-fn stack_optical_baseline(
+fn stack_optical_baseline_px(
     stack &font.FontStack,
     atl $&font.GlyphAtlas,
-    box_y int,
-    box_h int,
-    size f64
+    box_y_px int,
+    box_h_px int,
+    phys_size f64
 ) int {
-    cap := atl.get_codepoint(stack, 72, size) >>> (err) {
-        _ := err
-        lm := stack.line_metrics(size) >>> (e2) {
-            _ := e2
-            << box_y + box_h / 2 + int(size * 0.36 + 0.5)
-        }
-        cap_est := int(lm.ascent * 0.72 + 0.5)
-        << box_y + (box_h + cap_est) / 2
-    }
+    cap := atlas_get_cp(atl, stack, 72, phys_size)
     if cap.has_ink && cap.h > 0 {
         cap_mid_rel := cap.offset_y + cap.h / 2
-        << box_y + box_h / 2 - cap_mid_rel
+        << box_y_px + box_h_px / 2 - cap_mid_rel
     }
-    lm := stack.line_metrics(size) >>> (err) {
+    lm := stack.line_metrics(phys_size) >>> (err) {
         _ := err
-        << box_y + box_h / 2 + int(size * 0.36 + 0.5)
+        << box_y_px + box_h_px / 2 + int(phys_size * 0.36 + 0.5)
     }
     cap_est := int(lm.ascent * 0.72 + 0.5)
-    << box_y + (box_h + cap_est) / 2
-}
-
-fn draw_stack_text(
-    raster $&plat.SwRaster,
-    stack &font.FontStack,
-    atl $&font.GlyphAtlas,
-    x int,
-    y int,
-    size f64,
-    rgb int,
-    alpha int,
-    bold bool,
-    text &string,
-    cx0 int,
-    cy0 int,
-    cx1 int,
-    cy1 int
-) int {
-    lm := stack.line_metrics(size) >>> (err) {
-        _ := err
-        << x
-    }
-    baseline := y + int(lm.ascent + 0.5)
-    << draw_stack_text_at_baseline(raster, stack, atl, x, baseline, size, rgb, alpha, bold, text, cx0, cy0, cx1, cy1)
+    << box_y_px + (box_h_px + cap_est) / 2
 }
 
 fn stack_text_width_styled(
     stack &font.FontStack,
     atl $&font.GlyphAtlas,
     size f64,
+    sc f64,
     bold bool,
     text &string
 ) int {
     if text.len == 0 { << 0 }
+    phys_size := size * sc
     $w := 0.0
     $pos := 0
     while pos < text.len {
@@ -438,119 +474,102 @@ fn stack_text_width_styled(
         if step <= 0 { <- }
         pos += step
         if cp < 32 { -> }
-        entry := atl.get_codepoint(stack, cp, size) >>> (err) {
-            _ := err
-            ->
-        }
-        w += entry.advance_x
-        if bold { w += 0.4 }
+        ent := atlas_get_cp(atl, stack, cp, phys_size)
+        w += ent.advance_x
+        if bold { w += 0.4 * sc }
     }
-    if bold && w > 0.0 { w += 1.0 }
-    << int(w + 0.5)
+    if bold && w > 0.0 { w += 1.0 * sc }
+    << int(w / sc + 0.5)
 }
 
 pub fn (fc $&FontContext) draw_mono_text(
-    raster $&plat.SwRaster,
-    x int,
-    y int,
-    size f64,
-    rgb int,
-    alpha int,
-    bold bool,
-    text &string,
-    cx0 int,
-    cy0 int,
-    cx1 int,
-    cy1 int
+    raster $&plat.SwRaster, x int, y int, size f64, rgb int, alpha int, bold bool, text &string,
+    cx0 int, cy0 int, cx1 int, cy1 int
 ) int {
     if !fc.ready || fc.mono_atlases.len == 0 || text.len == 0 || alpha <= 0 { << x }
-    << draw_stack_text(raster, &fc.mono_stack, $&fc.mono_atlases[0], x, y, size, rgb, alpha, bold, text, cx0, cy0, cx1, cy1)
+    sc := raster.eff_scale()
+    phys_size := size * sc
+    lm := fc.mono_stack.line_metrics(phys_size) >>> (err) {
+        _ := err
+        << x
+    }
+    bp := raster.px_y(y) + int(lm.ascent + 0.5)
+    << draw_stack_text_at_baseline_px(raster, &fc.mono_stack, $&fc.mono_atlases[0], $&fc.mono_lcd, &fc.lut_dark, &fc.lut_light, f64(raster.px_x(x)), bp, phys_size, sc, rgb, alpha, bold, text, raster.px_x(cx0), raster.px_y(cy0), raster.px_x(cx1), raster.px_y(cy1))
 }
 
 pub fn (fc $&FontContext) draw_mono_text_cy(
-    raster $&plat.SwRaster,
-    x int,
-    box_y int,
-    box_h int,
-    size f64,
-    rgb int,
-    alpha int,
-    bold bool,
-    text &string,
-    cx0 int,
-    cy0 int,
-    cx1 int,
-    cy1 int
+    raster $&plat.SwRaster, x int, box_y int, box_h int, size f64, rgb int, alpha int, bold bool, text &string,
+    cx0 int, cy0 int, cx1 int, cy1 int
 ) int {
     if !fc.ready || fc.mono_atlases.len == 0 || text.len == 0 || alpha <= 0 { << x }
-    baseline := stack_optical_baseline(&fc.mono_stack, $&fc.mono_atlases[0], box_y, box_h, size)
-    << draw_stack_text_at_baseline(raster, &fc.mono_stack, $&fc.mono_atlases[0], x, baseline, size, rgb, alpha, bold, text, cx0, cy0, cx1, cy1)
+    sc := raster.eff_scale()
+    phys_size := size * sc
+    by_px := raster.px_y(box_y)
+    bh_px := fcore.max_i(1, raster.px_y(box_y + box_h) - by_px)
+    bp := stack_optical_baseline_px(&fc.mono_stack, $&fc.mono_atlases[0], by_px, bh_px, phys_size)
+    << draw_stack_text_at_baseline_px(raster, &fc.mono_stack, $&fc.mono_atlases[0], $&fc.mono_lcd, &fc.lut_dark, &fc.lut_light, f64(raster.px_x(x)), bp, phys_size, sc, rgb, alpha, bold, text, raster.px_x(cx0), raster.px_y(cy0), raster.px_x(cx1), raster.px_y(cy1))
+}
+
+pub fn (fc $&FontContext) draw_ui_text_f(
+    raster $&plat.SwRaster, lx f64, ly f64, size f64, rgb int, alpha int, bold bool, text &string,
+    cx0 int, cy0 int, cx1 int, cy1 int
+) int {
+    if !fc.ready || fc.ui_atlases.len == 0 || text.len == 0 || alpha <= 0 { << int(math.round(lx)) }
+    sc := raster.eff_scale()
+    phys_size := size * sc
+    lm := fc.ui_stack.line_metrics(phys_size) >>> (err) {
+        _ := err
+        << int(math.round(lx))
+    }
+    px_f := lx * raster.eff_scale_x()
+    bp := int(math.round(ly * raster.eff_scale_y())) + int(lm.ascent + 0.5)
+    << draw_stack_text_at_baseline_px(raster, &fc.ui_stack, $&fc.ui_atlases[0], $&fc.ui_lcd, &fc.lut_dark, &fc.lut_light, px_f, bp, phys_size, sc, rgb, alpha, bold, text, raster.px_x(cx0), raster.px_y(cy0), raster.px_x(cx1), raster.px_y(cy1))
 }
 
 pub fn (fc $&FontContext) draw_ui_text(
-    raster $&plat.SwRaster,
-    x int,
-    y int,
-    size f64,
-    rgb int,
-    alpha int,
-    bold bool,
-    text &string,
-    cx0 int,
-    cy0 int,
-    cx1 int,
-    cy1 int
+    raster $&plat.SwRaster, x int, y int, size f64, rgb int, alpha int, bold bool, text &string,
+    cx0 int, cy0 int, cx1 int, cy1 int
 ) int {
-    if !fc.ready || fc.ui_atlases.len == 0 || text.len == 0 || alpha <= 0 { << x }
-    << draw_stack_text(raster, &fc.ui_stack, $&fc.ui_atlases[0], x, y, size, rgb, alpha, bold, text, cx0, cy0, cx1, cy1)
+    << fc.draw_ui_text_f(raster, f64(x), f64(y), size, rgb, alpha, bold, text, cx0, cy0, cx1, cy1)
 }
 
 pub fn (fc $&FontContext) draw_ui_text_cy(
-    raster $&plat.SwRaster,
-    x int,
-    box_y int,
-    box_h int,
-    size f64,
-    rgb int,
-    alpha int,
-    bold bool,
-    text &string,
-    cx0 int,
-    cy0 int,
-    cx1 int,
-    cy1 int
+    raster $&plat.SwRaster, x int, box_y int, box_h int, size f64, rgb int, alpha int, bold bool, text &string,
+    cx0 int, cy0 int, cx1 int, cy1 int
 ) int {
     if !fc.ready || fc.ui_atlases.len == 0 || text.len == 0 || alpha <= 0 { << x }
-    baseline := stack_optical_baseline(&fc.ui_stack, $&fc.ui_atlases[0], box_y, box_h, size)
-    << draw_stack_text_at_baseline(raster, &fc.ui_stack, $&fc.ui_atlases[0], x, baseline, size, rgb, alpha, bold, text, cx0, cy0, cx1, cy1)
+    sc := raster.eff_scale()
+    phys_size := size * sc
+    by_px := raster.px_y(box_y)
+    bh_px := fcore.max_i(1, raster.px_y(box_y + box_h) - by_px)
+    bp := stack_optical_baseline_px(&fc.ui_stack, $&fc.ui_atlases[0], by_px, bh_px, phys_size)
+    << draw_stack_text_at_baseline_px(raster, &fc.ui_stack, $&fc.ui_atlases[0], $&fc.ui_lcd, &fc.lut_dark, &fc.lut_light, f64(raster.px_x(x)), bp, phys_size, sc, rgb, alpha, bold, text, raster.px_x(cx0), raster.px_y(cy0), raster.px_x(cx1), raster.px_y(cy1))
 }
 
 pub fn (fc $&FontContext) draw_icon_centered(
-    raster $&plat.SwRaster,
-    box_x int,
-    box_y int,
-    box_w int,
-    box_h int,
-    size f64,
-    rgb int,
-    alpha int,
-    cp int,
-    nudge_x int
+    raster $&plat.SwRaster, box_x int, box_y int, box_w int, box_h int, size f64, rgb int, alpha int, cp int, nudge_x int
 ) {
     if !fc.ready || fc.ui_atlases.len == 0 || alpha <= 0 { << }
-    entry := fc.ui_atlases[0].get_codepoint(&fc.ui_stack, cp, size) >>> (err) {
-        _ := err
-        <<
+    sc := raster.eff_scale()
+    ent := atlas_get_cp($&fc.ui_atlases[0], &fc.ui_stack, cp, size * sc)
+    if !ent.has_ink || ent.w <= 0 || ent.h <= 0 { << }
+    bx0 := raster.px_x(box_x)
+    by0 := raster.px_y(box_y)
+    bx1 := raster.px_x(box_x + box_w)
+    by1 := raster.px_y(box_y + box_h)
+    pen_x := bx0 + (bx1 - bx0 - ent.w) / 2 - ent.offset_x + raster.px_len(nudge_x)
+    baseline_y := by0 + (by1 - by0 - ent.h) / 2 - ent.offset_y
+    if is_light_fg_rgb(rgb) {
+        blit_glyph_gray_px(raster, &fc.ui_atlases[0], &ent, pen_x, baseline_y, rgb, alpha, false, &fc.lut_dark, bx0, by0, bx1, by1)
+    } else {
+        blit_glyph_gray_px(raster, &fc.ui_atlases[0], &ent, pen_x, baseline_y, rgb, alpha, false, &fc.lut_light, bx0, by0, bx1, by1)
     }
-    if !entry.has_ink || entry.w <= 0 || entry.h <= 0 { << }
-    pen_x := box_x + (box_w - entry.w) / 2 - entry.offset_x + nudge_x
-    baseline_y := box_y + (box_h - entry.h) / 2 - entry.offset_y
-    blit_glyph_entry(raster, &fc.ui_atlases[0], &entry, pen_x, baseline_y, rgb, alpha, false, box_x, box_y, box_x + box_w, box_y + box_h)
 }
 
 pub fn (fc $&FontContext) ui_text_width_styled(size f64, bold bool, text &string) int {
     if !fc.ready || fc.ui_atlases.len == 0 || text.len == 0 { << 0 }
-    << stack_text_width_styled(&fc.ui_stack, $&fc.ui_atlases[0], size, bold, text)
+    sc := fc.eff_scale()
+    << stack_text_width_styled(&fc.ui_stack, $&fc.ui_atlases[0], size, sc, bold, text)
 }
 
 pub fn (fc $&FontContext) ui_text_width(size f64, text &string) int {
@@ -559,7 +578,8 @@ pub fn (fc $&FontContext) ui_text_width(size f64, text &string) int {
 
 pub fn (fc $&FontContext) mono_text_width_styled(size f64, bold bool, text &string) int {
     if !fc.ready || fc.mono_atlases.len == 0 || text.len == 0 { << 0 }
-    << stack_text_width_styled(&fc.mono_stack, $&fc.mono_atlases[0], size, bold, text)
+    sc := fc.eff_scale()
+    << stack_text_width_styled(&fc.mono_stack, $&fc.mono_atlases[0], size, sc, bold, text)
 }
 
 pub fn (fc $&FontContext) mono_text_width(size f64, text &string) int {

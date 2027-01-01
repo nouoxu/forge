@@ -1,0 +1,415 @@
+@forge/app
+
+fcore #forge/core
+fi18n #forge/i18n
+plat #forge/platform
+frend #forge/render
+
+const FP_ROW_H = 30
+const FP_LIST_Y = 144
+
+pub struct FontPickerState {
+    pub open bool
+    pub mode int
+    pub query string
+    pub mono_only bool
+    pub sel int
+    pub scroll int
+    pub orig_code_fam string
+    pub orig_code_path string
+    pub orig_ui_fam string
+    pub orig_ui_path string
+}
+
+pub fn font_picker_default() FontPickerState {
+    << FontPickerState{
+        open: false, mode: 0, query: "", mono_only: true, sel: 0, scroll: 0,
+        orig_code_fam: "JetBrains Mono", orig_code_path: "",
+        orig_ui_fam: "", orig_ui_path: ""
+    }
+}
+
+pub fn (a $&ForgeApp) ensure_sys_fonts_loaded() {
+    if a.sys_fonts_loaded { << }
+    a.sys_fonts = plat.platform_list_system_fonts()
+    a.sys_fonts_loaded = true
+}
+
+pub fn (a $&ForgeApp) open_font_picker(mode int) {
+    a.ensure_sys_fonts_loaded()
+    m := fcore.clamp_i(mode, 0, 1)
+    a.font_picker = FontPickerState{
+        open: true,
+        mode: m,
+        query: "",
+        mono_only: m == 0,
+        sel: 0,
+        scroll: 0,
+        orig_code_fam: a.cfg.font_family + "",
+        orig_code_path: a.cfg.mono_font_path + "",
+        orig_ui_fam: a.cfg.ui_font_family + "",
+        orig_ui_path: a.cfg.ui_font_path + ""
+    }
+    a.palette_open = false
+    a.quick_open = false
+    a.ws_modal.open = false
+    a.save_as_open = false
+    a.close_context_menu()
+    a.needs_full_redraw = true
+}
+
+pub fn (a $&ForgeApp) select_system_font(is_ui bool, family string, path string) {
+    if is_ui {
+        a.cfg.ui_font_family = family + ""
+        a.cfg.ui_font_path = path + ""
+    } else {
+        a.cfg.font_family = fcore.sel_s(family.len > 0, family + "", "JetBrains Mono")
+        a.cfg.mono_font_path = path + ""
+    }
+    a.refresh_effective_theme()
+    a.needs_full_redraw = true
+}
+
+fn fp_rollback(a $&ForgeApp) {
+    a.cfg.font_family = a.font_picker.orig_code_fam + ""
+    a.cfg.mono_font_path = a.font_picker.orig_code_path + ""
+    a.cfg.ui_font_family = a.font_picker.orig_ui_fam + ""
+    a.cfg.ui_font_path = a.font_picker.orig_ui_path + ""
+    a.font_picker.open = false
+    a.refresh_effective_theme()
+    a.needs_full_redraw = true
+}
+
+fn fp_bounds(win_w int, win_h int, out_x $&int, out_y $&int, out_w $&int, out_h $&int) {
+    pw := fcore.min_i(560, win_w - 40)
+    ph := fcore.min_i(464, win_h - 64)
+    *out_w = pw
+    *out_h = ph
+    *out_x = (win_w - pw) / 2
+    *out_y = fcore.max_i(24, fcore.TITLEBAR_H + 18)
+}
+
+pub fn (a &ForgeApp) filter_font_picker_items() []plat.SystemFontItem {
+    $out := []plat.SystemFontItem{}
+    qlow := fcore.to_lower_ascii(&a.font_picker.query)
+    is_ui := a.font_picker.mode == 1
+    builtin_fam := fcore.sel_s(is_ui, "", "JetBrains Mono")
+    builtin_lbl := fi18n.tr(a.locale, "forge.font_builtin")
+    builtin_hay := fcore.to_lower_ascii(&(builtin_fam + " " + builtin_lbl + " default builtin"))
+    if qlow.len == 0 || fcore.index_of(&builtin_hay, qlow + "", 0) >= 0 {
+        out.push(plat.SystemFontItem{
+            family: fcore.sel_s(is_ui, builtin_lbl, "JetBrains Mono"),
+            localized: fcore.sel_s(is_ui, "", builtin_lbl),
+            path: "",
+            is_mono: !is_ui,
+            has_cjk: true
+        })
+    }
+    for i in 0:a.sys_fonts.len {
+        it := &a.sys_fonts[i]
+        if a.font_picker.mono_only && !it.is_mono { -> }
+        if qlow.len > 0 {
+            fl := fcore.to_lower_ascii(&it.family)
+            ll := fcore.to_lower_ascii(&it.localized)
+            if fcore.index_of(&fl, qlow + "", 0) < 0 && fcore.index_of(&ll, qlow + "", 0) < 0 { -> }
+        }
+        out.push(plat.SystemFontItem{
+            family: it.family + "",
+            localized: it.localized + "",
+            path: it.path + "",
+            is_mono: it.is_mono,
+            has_cjk: it.has_cjk
+        })
+    }
+    << out
+}
+
+fn fp_is_active_item(a &ForgeApp, it &plat.SystemFontItem) bool {
+    if a.font_picker.mode == 1 {
+        if it.path.len == 0 { << a.cfg.ui_font_path.len == 0 && a.cfg.ui_font_family.len == 0 }
+        << a.cfg.ui_font_path == it.path || (a.cfg.ui_font_family.len > 0 && a.cfg.ui_font_family == it.family)
+    }
+    if it.path.len == 0 { << a.cfg.mono_font_path.len == 0 }
+    << a.cfg.mono_font_path == it.path || a.cfg.font_family == it.family
+}
+
+fn fp_apply_item(a $&ForgeApp, it &plat.SystemFontItem, close_modal bool) {
+    is_ui := a.font_picker.mode == 1
+    if it.path.len == 0 {
+        a.select_system_font(is_ui, "", "")
+    } else {
+        a.select_system_font(is_ui, it.family + "", it.path + "")
+    }
+    if close_modal {
+        a.font_picker.open = false
+        disp := fcore.sel_s(it.path.len == 0, fi18n.tr(a.locale, "forge.font_builtin"), plat.platform_system_font_display(it, a.locale != fi18n.LOCALE_EN))
+        a.show_toast(fi18n.tr(a.locale, "forge.font_applied"), disp)
+    }
+}
+
+fn fp_list_window(ph int, total int, sel int, out_start $&int, out_end $&int, out_sel $&int) {
+    max_vis := fcore.max_i(1, (ph - (FP_LIST_Y + 34)) / FP_ROW_H)
+    clamped := fcore.clamp_i(sel, 0, fcore.max_i(0, total - 1))
+    $start := 0
+    if clamped >= max_vis { start = clamped - max_vis + 1 }
+    *out_sel = clamped
+    *out_start = start
+    *out_end = fcore.min_i(total, start + max_vis)
+}
+
+fn fp_has_all_glyphs(fonts &frend.FontContext, s &string) bool {
+    $pos := 0
+    while pos < s.len {
+        $step := 1
+        cp := fcore.utf8_decode_at(s, pos, $&step)
+        if step <= 0 { <- }
+        pos += step
+        if cp <= 32 { -> }
+        g := fonts.ui_stack.resolve(cp) >>> (err) {
+            _ := err
+            << false
+        }
+        if g.glyph_id <= 0 { << false }
+    }
+    << true
+}
+
+fn fp_display_name(fonts &frend.FontContext, it &plat.SystemFontItem, prefer_cjk bool) string {
+    if prefer_cjk && it.localized.len > 0 && it.localized != it.family && fp_has_all_glyphs(fonts, &it.localized) {
+        << it.localized + " (" + it.family + ")"
+    }
+    << it.family + ""
+}
+
+fn draw_fp_badge(raster $&plat.SwRaster, fonts $&frend.FontContext, th &fcore.EditorTheme, right_x int, ry int, text string, accent bool) int {
+    tw := fonts.ui_text_width(10.5, &text)
+    bw := tw + 10
+    bx := right_x - bw
+    by := ry + 6
+    bdr := fcore.effective_border_rgb(th)
+    bg := fcore.sel_i(accent, fcore.blend_rgb(th.accent_rgb, th.elevated_bg, 38), th.surface_bg)
+    bc := fcore.sel_i(accent, fcore.blend_rgb(th.accent_rgb, bdr, 110), bdr)
+    fg := fcore.sel_i(accent, th.fg_rgb, th.muted_rgb)
+    raster.fill_rounded_rect(bx, by, bw, 18, 4, bg)
+    raster.draw_rounded_border(bx, by, bw, 18, 4, bc)
+    _ := fonts.draw_ui_text_cy(raster, bx + 5, by, 18, 10.5, fg, 240, false, &text, bx + 2, by, bx + bw - 2, by + 18)
+    << bx - 6
+}
+
+pub fn render_font_picker_modal(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp) {
+    if !a.font_picker.open { << }
+    $px := 0
+    $py := 0
+    $pw := 0
+    $ph := 0
+    fp_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
+    th := &a.theme
+    bdr := fcore.effective_border_rgb(th)
+    cr := fcore.clamp_i(th.corner_radius, 4, 12)
+    ir := fcore.clamp_i(th.corner_radius, 3, 7)
+    items := a.filter_font_picker_items()
+
+    raster.fill_rect_alpha(0, 0, a.width, a.height, 0x000000, fcore.sel_i(th.is_dark, 118, 62))
+    raster.fill_soft_shadow(px, py, pw, ph, cr, 16, fcore.sel_i(th.is_dark, 124, 58))
+    raster.fill_rounded_rect(px, py, pw, ph, cr, th.elevated_bg)
+    raster.draw_rounded_border(px, py, pw, ph, cr, bdr)
+
+    raster.fill_rounded_top_rect(px + 1, py + 1, pw - 2, 35, fcore.max_i(2, cr - 1), th.surface_bg)
+    raster.fill_rect(px + 1, py + 36, pw - 2, 1, bdr)
+    cl_hov := fcore.rect_contains(px + 7, py + 7, 22, 22, a.hover_x, a.hover_y)
+    draw_modal_close_box(raster, th, px + 7, py + 7, 5, cl_hov)
+    ttl := fi18n.tr(a.locale, "forge.font_picker_title")
+    _ := fonts.draw_ui_text_cy(raster, px + 38, py + 1, 35, 13.0, th.fg_rgb, 255, true, &ttl, px + 36, py + 1, px + pw - 64, py + 36)
+    cnt_s := str(items.len)
+    cnt_w := fonts.mono_text_width(11.0, &cnt_s)
+    _ := fonts.draw_mono_text_cy(raster, px + pw - 16 - cnt_w, py + 1, 35, 11.0, th.muted_rgb, 215, false, &cnt_s, px + pw - 64, py + 1, px + pw - 10, py + 36)
+
+    tab_lbls := [fi18n.tr(a.locale, "forge.font_tab_code"), fi18n.tr(a.locale, "forge.font_tab_ui")]
+    draw_seg_group(raster, fonts, th, px + 12, py + 44, pw - 24, 26, ir, &tab_lbls, a.font_picker.mode, a.hover_x, a.hover_y)
+    draw_input_box(raster, fonts, th, px + 12, py + 76, pw - 24, 30, ir, &a.font_picker.query, fi18n.tr(a.locale, "forge.font_picker_ph"), true, false)
+
+    flt_lbls := [fi18n.tr(a.locale, "forge.font_mono_only"), fi18n.tr(a.locale, "forge.font_all")]
+    draw_seg_group(raster, fonts, th, px + 12, py + 112, 168, 24, ir, &flt_lbls, fcore.sel_i(a.font_picker.mono_only, 0, 1), a.hover_x, a.hover_y)
+    draw_tonal_btn(raster, fonts, th, px + pw - 106, py + 112, 94, 24, ir, fi18n.tr(a.locale, "forge.font_builtin"), true, a.hover_x, a.hover_y)
+
+    if items.len == 0 {
+        emp := fi18n.tr(a.locale, "forge.font_empty")
+        ew := fonts.ui_text_width(12.5, &emp)
+        _ := fonts.draw_ui_text_cy(raster, px + (pw - ew) / 2, py + FP_LIST_Y + 48, 28, 12.5, th.muted_rgb, 225, false, &emp, px + 16, py + FP_LIST_Y, px + pw - 16, py + ph - 34)
+    } else {
+        $start := 0
+        $end := 0
+        $sel := 0
+        fp_list_window(ph, items.len, a.font_picker.sel, $&start, $&end, $&sel)
+        prefer_cjk := a.locale != fi18n.LOCALE_EN
+        $row_i := 0
+        for idx in start:end {
+            ry := py + FP_LIST_Y + row_i * FP_ROW_H
+            is_sel := idx == sel
+            is_hov := !is_sel && fcore.rect_contains(px + 12, ry, pw - 24, FP_ROW_H - 2, a.hover_x, a.hover_y)
+            if is_sel {
+                raster.fill_rounded_rect(px + 12, ry, pw - 24, FP_ROW_H - 2, ir, fcore.blend_rgb(th.accent_rgb, th.elevated_bg, fcore.sel_i(th.is_dark, 42, 28)))
+                raster.draw_rounded_border(px + 12, ry, pw - 24, FP_ROW_H - 2, ir, fcore.blend_rgb(th.accent_rgb, bdr, 108))
+                raster.fill_rect(px + 12, ry + 5, 2, FP_ROW_H - 12, th.accent_rgb)
+            } else if is_hov {
+                raster.fill_rounded_rect(px + 12, ry, pw - 24, FP_ROW_H - 2, ir, fcore.blend_rgb(th.fg_rgb, th.elevated_bg, 18))
+            }
+            it := &items[idx]
+            active := fp_is_active_item(a, it)
+            if active {
+                raster.draw_vec_check(px + 22, ry + 10, th.accent_rgb)
+            }
+            $rx := px + pw - 20
+            if it.path.len == 0 {
+                rx = draw_fp_badge(raster, fonts, th, rx, ry, fi18n.tr(a.locale, "forge.font_tag_builtin"), true)
+            } else {
+                if it.has_cjk { rx = draw_fp_badge(raster, fonts, th, rx, ry, fi18n.tr(a.locale, "forge.font_tag_cjk"), false) }
+                if it.is_mono { rx = draw_fp_badge(raster, fonts, th, rx, ry, fi18n.tr(a.locale, "forge.font_tag_mono"), false) }
+            }
+            disp := fp_display_name(fonts, it, prefer_cjk)
+            _ := fonts.draw_ui_text_cy(raster, px + 36, ry, FP_ROW_H - 2, 12.5, th.fg_rgb, fcore.sel_i(is_sel || is_hov || active, 255, 228), active || is_sel, &disp, px + 34, ry, rx - 4, ry + FP_ROW_H - 2)
+            row_i += 1
+        }
+    }
+
+    raster.fill_rect(px + 1, py + ph - 30, pw - 2, 1, bdr)
+    kh := fi18n.tr(a.locale, "forge.font_keys")
+    _ := fonts.draw_ui_text_cy(raster, px + 16, py + ph - 29, 28, 11.0, th.muted_rgb, 225, false, &kh, px + 12, py + ph - 29, px + pw - 12, py + ph - 1)
+}
+
+pub fn handle_font_picker_click(a $&ForgeApp, mx int, my int) bool {
+    if !a.font_picker.open { << false }
+    $px := 0
+    $py := 0
+    $pw := 0
+    $ph := 0
+    fp_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
+    if !fcore.rect_contains(px, py, pw, ph, mx, my) || fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) {
+        fp_rollback(a)
+        << true
+    }
+    if my >= py + 44 && my < py + 70 && mx >= px + 12 && mx < px + pw - 12 {
+        next_m := seg_group_hit(mx, px + 12, pw - 24, 2)
+        if next_m >= 0 && next_m != a.font_picker.mode {
+            a.font_picker.mode = next_m
+            a.font_picker.mono_only = next_m == 0
+            a.font_picker.sel = 0
+        }
+        a.needs_full_redraw = true
+        << true
+    }
+    if my >= py + 112 && my < py + 136 {
+        if mx >= px + 12 && mx < px + 180 {
+            hit := seg_group_hit(mx, px + 12, 168, 2)
+            if hit >= 0 {
+                a.font_picker.mono_only = hit == 0
+                a.font_picker.sel = 0
+            }
+        } else if mx >= px + pw - 106 && mx < px + pw - 12 {
+            a.select_system_font(a.font_picker.mode == 1, "", "")
+            a.font_picker.open = false
+            a.show_toast(fi18n.tr(a.locale, "forge.font_applied"), fi18n.tr(a.locale, "forge.font_builtin"))
+        }
+        a.needs_full_redraw = true
+        << true
+    }
+    if my >= py + FP_LIST_Y && my < py + ph - 32 {
+        items := a.filter_font_picker_items()
+        $start := 0
+        $end := 0
+        $cl := 0
+        fp_list_window(ph, items.len, a.font_picker.sel, $&start, $&end, $&cl)
+        idx := start + (my - (py + FP_LIST_Y)) / FP_ROW_H
+        if idx >= 0 && idx < items.len {
+            a.font_picker.sel = idx
+            fp_apply_item(a, &items[idx], true)
+        }
+    }
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn handle_font_picker_text(a $&ForgeApp, text &string) bool {
+    if !a.font_picker.open { << false }
+    a.font_picker.query = a.font_picker.query + *text
+    a.font_picker.sel = 0
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn handle_font_picker_key(a $&ForgeApp, code int, mods int) bool {
+    if !a.font_picker.open { << false }
+    has_cmd := (mods & (fcore.MOD_CMD | fcore.MOD_CTRL)) != 0
+    items := a.filter_font_picker_items()
+    if code == 27 {
+        fp_rollback(a)
+        << true
+    }
+    if has_cmd && (code == 118 || code == 86) {
+        clip := plat.host_clipboard_get()
+        pasted := clean_single_line_paste(&clip, 80)
+        if pasted.len > 0 {
+            a.font_picker.query = a.font_picker.query + pasted
+            a.font_picker.sel = 0
+        }
+        a.needs_full_redraw = true
+        << true
+    }
+    if has_cmd && (code == 8 || code == 127) {
+        a.font_picker.query = ""
+        a.font_picker.sel = 0
+        a.needs_full_redraw = true
+        << true
+    }
+    prev_sel := a.font_picker.sel
+    act_code := step_list_query_key(code, has_cmd, $&a.font_picker.query, $&a.font_picker.sel, items.len)
+    if act_code == 2 && items.len > 0 {
+        sel := fcore.clamp_i(a.font_picker.sel, 0, items.len - 1)
+        fp_apply_item(a, &items[sel], true)
+    } else if a.font_picker.sel != prev_sel && (code == fcore.KEY_UP || code == fcore.KEY_DOWN || code == fcore.KEY_PGUP || code == fcore.KEY_PGDN) && items.len > 0 {
+        sel := fcore.clamp_i(a.font_picker.sel, 0, items.len - 1)
+        fp_apply_item(a, &items[sel], false)
+    }
+    a.needs_full_redraw = true
+    << true
+}
+
+pub fn handle_font_picker_wheel(a $&ForgeApp, delta_y int) bool {
+    if !a.font_picker.open || delta_y == 0 { << false }
+    items := a.filter_font_picker_items()
+    if items.len > 0 {
+        step := fcore.sel_i(delta_y > 0, -1, 1)
+        a.font_picker.sel = fcore.clamp_i(a.font_picker.sel + step, 0, items.len - 1)
+        a.needs_full_redraw = true
+    }
+    << true
+}
+
+pub fn font_picker_cursor_shape(a &ForgeApp, mx int, my int) int {
+    $px := 0
+    $py := 0
+    $pw := 0
+    $ph := 0
+    fp_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
+    if fcore.rect_contains(px + 7, py + 7, 22, 22, mx, my) ||
+       fcore.rect_contains(px + 12, py + 44, pw - 24, 26, mx, my) ||
+       fcore.rect_contains(px + 12, py + 112, 168, 24, mx, my) ||
+       fcore.rect_contains(px + pw - 106, py + 112, 94, 24, mx, my) ||
+       fcore.rect_contains(px + 12, py + FP_LIST_Y, pw - 24, ph - FP_LIST_Y - 32, mx, my) {
+        << fcore.CUR_POINTER
+    }
+    << fcore.CUR_ARROW
+}
+
+pub fn font_picker_ime_caret(a &ForgeApp, fonts $&frend.FontContext, out_x $&int, out_y $&int, out_w $&int, out_h $&int) {
+    $px := 0
+    $py := 0
+    $pw := 0
+    $ph := 0
+    fp_bounds(a.width, a.height, $&px, $&py, $&pw, $&ph)
+    tw := fonts.ui_text_width(12.0, &a.font_picker.query)
+    *out_x = fcore.clamp_i(px + 22 + tw, px + 16, px + pw - 20)
+    *out_y = py + 82
+    *out_w = 2
+    *out_h = 18
+}

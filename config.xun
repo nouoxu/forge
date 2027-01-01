@@ -26,8 +26,9 @@ theme = "obsidian-dark"
 
 # Typography & Editor Metrics
 font_family = "JetBrains Mono"
-font_size = 14
-line_height_pct = 125
+# ui_font_family = ""
+font_size = 15
+line_height_pct = 130
 
 # Window Chrome & Layout Density
 # chrome_style: full | compact | zen
@@ -78,8 +79,8 @@ auto_check_updates = false
 [profile.coding]
 theme = "obsidian-dark"
 chrome_style = "compact"
-font_size = 14
-line_height_pct = 125
+font_size = 15
+line_height_pct = 130
 show_sidebar = true
 show_minimap = true
 cursor_shape = "bar"

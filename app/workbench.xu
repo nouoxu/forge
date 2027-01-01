@@ -78,6 +78,9 @@ pub struct ForgeApp {
     pub palette_sel int
     pub save_as_open bool
     pub ws_modal WorkspacePickerState
+    pub font_picker FontPickerState
+    pub sys_fonts []plat.SystemFontItem
+    pub sys_fonts_loaded bool
     pub save_as_buf string
     pub save_as_enc int
     pub save_as_crlf bool
@@ -131,6 +134,9 @@ pub struct ForgeApp {
     pub note_seq int
     pub boot_ipc_ok bool
     pub ipc_clip string
+    pub about_modal_mode int
+    pub sponsor_img plat.BgImage
+    pub sponsor_loaded bool
 }
 
 fn collect_workspace_files(dir &string, depth int, out $&[]string, out_sz $&[]int) {
@@ -164,6 +170,9 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         skin_paths: []string{},
         bg_img: plat.bg_image_empty(),
         logo_img: plat.platform_load_logo_image(),
+        about_modal_mode: 0,
+        sponsor_img: plat.bg_image_empty(),
+        sponsor_loaded: false,
         locale: loc,
         root_dir: root_dir + "",
         panes: []fedit.EditorPane{},
@@ -214,6 +223,9 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         palette_sel: 0,
         save_as_open: false,
         ws_modal: workspace_picker_default(),
+        font_picker: font_picker_default(),
+        sys_fonts: []plat.SystemFontItem{},
+        sys_fonts_loaded: false,
         save_as_buf: "",
         save_as_enc: fcore.ENC_UTF8,
         save_as_crlf: false,

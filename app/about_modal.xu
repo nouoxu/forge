@@ -1,0 +1,193 @@
+@forge/app
+
+fcore #forge/core
+fi18n #forge/i18n
+plat #forge/platform
+frend #forge/render
+
+pub const SUPPORT_EMAIL = "support@ripetap.com"
+pub const SPONSOR_KOFI_URL = "https://ko-fi.com/ripetap"
+
+fn about_rect(a &ForgeApp, out_x $&int, out_y $&int, out_w $&int, out_h $&int) {
+    mw := 468
+    mh := 270
+    *out_w = mw
+    *out_h = mh
+    *out_x = (a.width - mw) / 2
+    *out_y = (a.height - mh) / 2
+}
+
+fn sponsor_rect(a &ForgeApp, out_x $&int, out_y $&int, out_w $&int, out_h $&int) {
+    mw := 380
+    mh := 468
+    *out_w = mw
+    *out_h = mh
+    *out_x = (a.width - mw) / 2
+    *out_y = (a.height - mh) / 2
+}
+
+pub fn (a $&ForgeApp) open_about_modal() {
+    a.about_modal_mode = 1
+    a.needs_full_redraw = true
+}
+
+pub fn (a $&ForgeApp) open_sponsor_modal() {
+    if a.locale != fi18n.LOCALE_ZH {
+        ku := SPONSOR_KOFI_URL
+        if plat.platform_open_url(&ku) {
+            a.show_toast("Sponsor", "Opened " + SPONSOR_KOFI_URL)
+            <<
+        }
+    }
+    if !a.sponsor_loaded {
+        a.sponsor_img = plat.platform_load_sponsor_qr_image()
+        a.sponsor_loaded = true
+    }
+    a.about_modal_mode = 2
+    a.needs_full_redraw = true
+}
+
+pub fn (a $&ForgeApp) close_about_modal() {
+    a.about_modal_mode = 0
+    a.needs_full_redraw = true
+}
+
+pub fn render_about_modal(raster $&plat.SwRaster, fonts $&frend.FontContext, a &ForgeApp) {
+    if a.about_modal_mode <= 0 { << }
+    th := &a.theme
+    raster.fill_rect_alpha(0, 0, a.width, a.height, 0x000000, 148)
+    $rx := 0
+    $ry := 0
+    $rw := 0
+    $rh := 0
+    if a.about_modal_mode == 2 {
+        sponsor_rect(a, $&rx, $&ry, $&rw, $&rh)
+        raster.fill_soft_shadow(rx, ry, rw, rh, 14, 16, 120)
+        raster.fill_rounded_rect(rx, ry, rw, rh, 14, th.elevated_bg)
+        raster.draw_rounded_border(rx, ry, rw, rh, 14, 0xD97706)
+
+        raster.fill_rounded_rect(rx + 20, ry + 18, rw - 40, 36, 8, 0xD97706)
+        hdr := "赞赏支持 · 锐派 (RipeTap)"
+        _ := fonts.draw_ui_text_cy(raster, rx + 32, ry + 18, 36, 13.5, 0xFFFFFF, 255, true, &hdr, rx + 24, ry + 18, rx + rw - 24, ry + 54)
+
+        qbox := 268
+        qx := rx + (rw - qbox) / 2
+        qy := ry + 68
+        raster.fill_rounded_rect(qx, qy, qbox, qbox, 10, 0xFFFFFF)
+        if a.sponsor_img.width > 0 {
+            raster.blit_rgba_scaled(&a.sponsor_img.rgba, a.sponsor_img.width, a.sponsor_img.height, qx + 8, qy + 8, qbox - 16, qbox - 16)
+        } else {
+            miss := "brand/sponsor_qr.png"
+            _ := fonts.draw_ui_text_cy(raster, qx + 56, qy + qbox / 2 - 10, 24, 12.0, 0x334155, 255, false, &miss, qx + 12, qy, qx + qbox - 12, qy + qbox)
+        }
+
+        cap := "“如果能得您的支持，我们会更加努力”"
+        ctw := fonts.ui_text_width(12.2, &cap)
+        _ := fonts.draw_ui_text_cy(raster, rx + fcore.max_i(16, (rw - ctw) / 2), qy + qbox + 10, 22, 12.2, th.fg_rgb, 255, false, &cap, rx + 12, qy + qbox + 8, rx + rw - 12, qy + qbox + 34)
+        lbl := "锐派 的赞赏码  ·  " + SUPPORT_EMAIL
+        ltw := fonts.ui_text_width(11.2, &lbl)
+        _ := fonts.draw_ui_text_cy(raster, rx + fcore.max_i(16, (rw - ltw) / 2), qy + qbox + 34, 20, 11.2, 0xF59E0B, 255, false, &lbl, rx + 12, qy + qbox + 32, rx + rw - 12, qy + qbox + 56)
+
+        by := ry + rh - 50
+        draw_tonal_btn(raster, fonts, th, rx + 22, by, 102, 32, 6, "返回关于", true, a.hover_x, a.hover_y)
+        draw_tonal_btn(raster, fonts, th, rx + 134, by, 128, 32, 6, "Ko-fi (海外)", true, a.hover_x, a.hover_y)
+        draw_primary_btn(raster, fonts, th, rx + rw - 108, by, 86, 32, 6, "关闭", true, a.hover_x, a.hover_y)
+        <<
+    }
+
+    about_rect(a, $&rx, $&ry, $&rw, $&rh)
+    raster.fill_soft_shadow(rx, ry, rw, rh, 12, 16, 120)
+    raster.fill_rounded_rect(rx, ry, rw, rh, 12, th.elevated_bg)
+    raster.draw_rounded_border(rx, ry, rw, rh, 12, fcore.effective_border_rgb(th))
+
+    raster.fill_rounded_rect(rx + 22, ry + 22, 42, 42, 10, 0xFB923C)
+    fg_b := "FG"
+    _ := fonts.draw_ui_text_cy(raster, rx + 31, ry + 22, 42, 15.0, 0x0A090D, 255, true, &fg_b, rx + 22, ry + 22, rx + 64, ry + 64)
+    ttl := "天工 · Forge v" + fcore.FORGE_VERSION
+    _ := fonts.draw_ui_text_cy(raster, rx + 78, ry + 22, 24, 16.0, th.fg_rgb, 255, true, &ttl, rx + 76, ry + 20, rx + rw - 22, ry + 48)
+    sub := fcore.FORGE_BUNDLE_ID + "  ·  MIT License"
+    _ := fonts.draw_ui_text_cy(raster, rx + 78, ry + 46, 18, 11.2, th.muted_rgb, 240, false, &sub, rx + 76, ry + 44, rx + rw - 22, ry + 66)
+
+    raster.fill_rect(rx + 22, ry + 82, rw - 44, 1, fcore.effective_border_rgb(th))
+
+    flbl := "客户使用反馈邮箱 / Customer Feedback:"
+    _ := fonts.draw_ui_text_cy(raster, rx + 22, ry + 96, 20, 11.8, th.muted_rgb, 240, false, &flbl, rx + 20, ry + 94, rx + rw - 22, ry + 118)
+    raster.fill_rounded_rect(rx + 22, ry + 122, rw - 44, 42, 8, th.surface_bg)
+    raster.draw_rounded_border(rx + 22, ry + 122, rw - 44, 42, 8, fcore.effective_border_rgb(th))
+    mail_s := SUPPORT_EMAIL
+    _ := fonts.draw_mono_text_cy(raster, rx + 34, ry + 122, 42, 13.0, th.accent_rgb, 255, true, &mail_s, rx + 30, ry + 122, rx + rw - 110, ry + 164)
+    draw_tonal_btn(raster, fonts, th, rx + rw - 102, ry + 129, 68, 28, 6, "复制", true, a.hover_x, a.hover_y)
+
+    by := ry + rh - 56
+    sx := rx + 22
+    sw := 152
+    shov := fcore.rect_contains(sx, by, sw, 36, a.hover_x, a.hover_y)
+    raster.fill_rounded_rect(sx, by, sw, 36, 7, fcore.sel_i(shov, 0xF59E0B, 0xD97706))
+    sp_lbl := fcore.sel_s(a.locale == fi18n.LOCALE_ZH, "赞赏支持 · Sponsor", "Sponsor · Ko-fi")
+    stw := fonts.ui_text_width(12.0, &sp_lbl)
+    _ := fonts.draw_ui_text_cy(raster, sx + fcore.max_i(6, (sw - stw) / 2), by, 36, 12.0, 0xFFFFFF, 255, true, &sp_lbl, sx + 4, by, sx + sw - 4, by + 36)
+
+    draw_tonal_btn(raster, fonts, th, sx + sw + 12, by, 134, 36, 7, "锐派应用商店", true, a.hover_x, a.hover_y)
+    draw_tonal_btn(raster, fonts, th, rx + rw - 106, by, 84, 36, 7, "关闭", true, a.hover_x, a.hover_y)
+}
+
+pub fn handle_about_click(a $&ForgeApp, mx int, my int) bool {
+    if a.about_modal_mode <= 0 { << false }
+    $rx := 0
+    $ry := 0
+    $rw := 0
+    $rh := 0
+    if a.about_modal_mode == 2 {
+        sponsor_rect(a, $&rx, $&ry, $&rw, $&rh)
+        by := ry + rh - 50
+        if !fcore.rect_contains(rx, ry, rw, rh, mx, my) || fcore.rect_contains(rx + rw - 108, by, 86, 32, mx, my) {
+            a.close_about_modal()
+            << true
+        }
+        if fcore.rect_contains(rx + 22, by, 102, 32, mx, my) {
+            a.open_about_modal()
+            << true
+        }
+        if fcore.rect_contains(rx + 134, by, 128, 32, mx, my) {
+            ku := SPONSOR_KOFI_URL
+            if plat.platform_open_url(&ku) {
+                a.show_toast("Sponsor", "Opened " + SPONSOR_KOFI_URL)
+            } else {
+                _ := plat.host_clipboard_set(&ku)
+                a.show_toast("Sponsor", "Copied " + SPONSOR_KOFI_URL)
+            }
+            << true
+        }
+        << true
+    }
+    about_rect(a, $&rx, $&ry, $&rw, $&rh)
+    if !fcore.rect_contains(rx, ry, rw, rh, mx, my) {
+        a.close_about_modal()
+        << true
+    }
+    if fcore.rect_contains(rx + rw - 102, ry + 129, 68, 28, mx, my) {
+        em := SUPPORT_EMAIL
+        _ := plat.host_clipboard_set(&em)
+        a.show_toast("Feedback", "Copied " + SUPPORT_EMAIL)
+        << true
+    }
+    by := ry + rh - 56
+    sx := rx + 22
+    if fcore.rect_contains(sx, by, 152, 36, mx, my) {
+        a.open_sponsor_modal()
+        << true
+    }
+    if fcore.rect_contains(sx + 164, by, 134, 36, mx, my) {
+        if plat.platform_open_app_store() {
+            a.show_toast("App Store", "Opened Xu App Store (assets)")
+        } else {
+            a.show_toast("App Store", "Run: assets --store")
+        }
+        << true
+    }
+    if fcore.rect_contains(rx + rw - 106, by, 84, 36, mx, my) {
+        a.close_about_modal()
+        << true
+    }
+    << true
+}

@@ -1,0 +1,249 @@
+@main
+
+fcore #forge/core
+plat #forge/platform
+frend #forge/render
+fapp #forge/app
+#os
+#ui/font
+
+struct Suite {
+    passed int
+    failed int
+}
+
+fn (s $&Suite) check(cond bool, msg string) {
+    if cond { s.passed += 1 }
+    else {
+        s.failed += 1
+        println("  [FAIL] " + msg)
+    }
+}
+
+fn read_px(r $&plat.SwRaster, x int, y int) int {
+    if x < 0 || x >= r.width || y < 0 || y >= r.height { << 0 }
+    base := r.pix_ptr() as usize
+    if base == usize(0) { << 0 }
+    unsafe { << int(*((base + usize((y * r.width + x) * 4)) as *raw u32)) & 0x00FFFFFF }
+}
+
+fn split_font_idx(p &string, out_idx $&int) string {
+    *out_idx = 0
+    hi := fcore.last_index_of_byte(p, 35)
+    if hi > 0 && hi + 1 < p.len {
+        tail := (*p)[hi + 1 : p.len]
+        idx := fcore.parse_int_def(&tail, -1)
+        if idx >= 0 {
+            *out_idx = idx
+            << (*p)[0:hi]
+        }
+    }
+    << *p + ""
+}
+
+fn save_if_requested(shot_dir &string, name string, r $&plat.SwRaster) {
+    if shot_dir.len == 0 { << }
+    p := *shot_dir + "/" + name
+    _ := plat.host_desktop_save_png(r, &p)
+}
+
+fn main() {
+    $s := Suite{passed: 0, failed: 0}
+    shot_dir := os.getenv("FORGE_CLARITY_SHOT_DIR")
+
+    // 1. Defaults & ui_font_family round-trip
+    $cfg := fcore.config_default()
+    s.check(cfg.font_size == 15, "default font_size == 15")
+    s.check(cfg.line_height_pct == 130, "default line_height_pct == 130")
+    $prof_ok_coding := false
+    $prof_ok_writing := false
+    for i in 0:cfg.profiles.len {
+        p := &cfg.profiles[i]
+        if p.name == "coding" {
+            prof_ok_coding = p.font_size == 15 && p.line_height_pct == 130
+        } else if p.name == "writing" {
+            prof_ok_writing = p.font_size == 16 && p.line_height_pct == 145
+        }
+    }
+    s.check(prof_ok_coding, "coding profile is 15/130")
+    s.check(prof_ok_writing, "writing profile stays 16/145")
+
+    cfg.ui_font_family = "PingFang SC"
+    ser := fcore.serialize_config_xun(&cfg)
+    s.check(fcore.index_of(&ser, "ui_font_family = \"PingFang SC\"", 0) >= 0, "serialize ui_font_family")
+    parsed := fcore.parse_config_xun(&ser)
+    s.check(parsed.ui_font_family == "PingFang SC", "parse ui_font_family round-trip")
+    s.check(parsed.font_size == 15 && parsed.line_height_pct == 130, "parse font_size/line_height_pct round-trip")
+
+    // 2. Fixed line metrics (cell_h >= 24 at 15/130)
+    $fonts := frend.font_context_new(15, 130, true)
+    s.check(fonts.ready, "font context ready")
+    s.check(fonts.cell_h >= 24, "cell_h >= 24 at 15px / 130% (got " + str(fonts.cell_h) + ")")
+    println("  [INFO] 15px/130% cell_w=" + str(fonts.cell_w) + " cell_h=" + str(fonts.cell_h) + " ascent=" + str(fonts.ascent))
+
+    // 3. SwRaster HiDPI scaling & edge-to-edge seams
+    scales := [100, 125, 150, 200]
+    for si in 0:scales.len {
+        sc := scales[si]
+        lw := 400
+        lh := 200
+        pw := (lw * sc + 50) / 100
+        ph := (lh * sc + 50) / 100
+        $r := plat.sw_raster_new(lw, lh)
+        r.ensure_size_scaled(lw, lh, pw, ph)
+        s.check(r.width == pw && r.height == ph, "scaled physical size " + str(sc))
+        s.check(r.logical_w == lw && r.logical_h == lh, "scaled logical size " + str(sc))
+        r.clear(0x000000)
+        r.fill_rect(0, 0, 100, 40, 0xFF0000)
+        r.fill_rect(100, 0, 100, 40, 0xFF0000)
+        seam_x := r.px_x(100)
+        s.check(read_px($&r, seam_x - 1, 10) == 0xFF0000 && read_px($&r, seam_x, 10) == 0xFF0000, "no edge seam at scale " + str(sc))
+        r.ensure_size(500, 250)
+        epw := (500 * sc + 50) / 100
+        s.check(r.width == epw, "ensure_size preserves scale " + str(sc))
+    }
+
+    // 4. LCD subpixel rendering (RGB fringes at <= 1.35x, grayscale at > 1.35x)
+    $r_lcd := plat.sw_raster_new(320, 80)
+    r_lcd.clear(0x18181B)
+    txt := "Forge 天工 Clarity 0123"
+    fonts.set_render_scale(1.0)
+    _ := fonts.draw_ui_text($&r_lcd, 10, 20, 14.0, 0xFFFFFF, 255, false, &txt, 0, 0, 320, 80)
+    _ := fonts.draw_ui_text($&r_lcd, 10, 44, 14.0, 0xFFFFFF, 255, true, &txt, 0, 0, 320, 80)
+    $found_rgb_diff := false
+    for y in 18:42 {
+        for x in 10:220 {
+            px := read_px($&r_lcd, x, y)
+            rr := (px >> 16) & 255
+            gg := (px >> 8) & 255
+            bb := px & 255
+            if rr != gg || gg != bb {
+                found_rgb_diff = true
+                <-
+            }
+        }
+        if found_rgb_diff { <- }
+    }
+    s.check(found_rgb_diff, "LCD subpixel produces per-channel RGB coverage at 1.0x")
+
+    $r_hi := plat.sw_raster_new(320, 80)
+    r_hi.ensure_size_scaled(320, 80, 480, 120)
+    r_hi.clear(0x202020)
+    fonts.set_render_scale(1.5)
+    _ := fonts.draw_ui_text($&r_hi, 10, 20, 14.0, 0xE0E0E0, 255, false, &txt, 0, 0, 320, 80)
+    $hi_rgb_diff := false
+    for y in 25:75 {
+        for x in 15:300 {
+            px := read_px($&r_hi, x, y)
+            rr := (px >> 16) & 255
+            gg := (px >> 8) & 255
+            bb := px & 255
+            if rr != gg || gg != bb {
+                hi_rgb_diff = true
+                <-
+            }
+        }
+        if hi_rgb_diff { <- }
+    }
+    s.check(!hi_rgb_diff, "1.5x falls back to grayscale+LUT without RGB fringes")
+
+    // 5. System font discovery & parse_ttf smoke test
+    sys_fonts := plat.platform_list_system_fonts()
+    println("  [INFO] discovered system fonts: " + str(sys_fonts.len))
+    s.check(sys_fonts.len > 0, "system font discovery returns non-empty list")
+    s.check(plat.platform_resolve_font_family(&"JetBrains Mono") == "", "JetBrains Mono stays built-in")
+    $parsed_ok := 0
+    $tested := 0
+    $saw_ttc := false
+    for i in 0:sys_fonts.len {
+        if tested >= 5 { <- }
+        fp := sys_fonts[i].path + ""
+        if fcore.index_of(&fp, ".ttc", 0) >= 0 { saw_ttc = true }
+        $fidx := 0
+        raw_p := split_font_idx(&fp, $&fidx)
+        data_s := plat.try_read(raw_p, "")
+        if data_s.len > 500 {
+            bytes := font.bytes_from_string(&data_s)
+            _ := font.parse_ttf(&bytes, fidx, 99) >>> (err) {
+                println("  [WARN] parse_ttf failed on " + fp + ": " + err.msg())
+                tested += 1
+                ->
+            }
+            parsed_ok += 1
+        }
+        tested += 1
+    }
+    s.check(parsed_ok > 0, "font.parse_ttf succeeded on discovered system fonts (" + str(parsed_ok) + "/" + str(tested) + ", ttc_seen=" + str(saw_ttc) + ")")
+
+    // 6. Font Picker state, filter, live preview, Esc rollback, palette entries
+    $c_app := fcore.config_default()
+    $app := fapp.app_new(1120, 720, c_app, ".")
+    app.open_font_picker(0)
+    s.check(app.font_picker.open && app.font_picker.mode == 0 && app.font_picker.mono_only, "open_font_picker(0) sets code mode + mono_only")
+    orig_fam := app.cfg.font_family + ""
+    items_code := app.filter_font_picker_items()
+    s.check(items_code.len >= 1 && items_code[0].path.len == 0, "font picker starts with built-in option")
+    if items_code.len >= 2 {
+        _ := fapp.handle_font_picker_key($&app, fcore.KEY_DOWN, 0)
+        s.check(app.cfg.mono_font_path == items_code[1].path, "Down key live-previews next code font")
+        _ := fapp.handle_font_picker_key($&app, 27, 0)
+        s.check(!app.font_picker.open && app.cfg.font_family == orig_fam && app.cfg.mono_font_path == "", "Esc rolls back font preview")
+    } else {
+        _ := fapp.handle_font_picker_key($&app, 27, 0)
+    }
+    app.open_font_picker(1)
+    s.check(app.font_picker.mode == 1 && !app.font_picker.mono_only, "open_font_picker(1) sets UI mode + all fonts")
+    app.font_picker.query = "zzzz_no_such_font_999"
+    s.check(app.filter_font_picker_items().len == 0, "font picker query filters out unmatched")
+    _ := fapp.handle_font_picker_key($&app, 27, 0)
+    pal_code := fapp.filter_palette_actions(&"select_code_font")
+    pal_ui := fapp.filter_palette_actions(&"select_ui_font")
+    s.check(pal_code.len >= 1 && pal_ui.len >= 1, "palette exposes select_code_font and select_ui_font")
+
+    // 7. Full HiDPI renders + optional screenshots for visual inspection
+    $rs := plat.sw_raster_new(1120, 720)
+    app.set_theme_by_name("paper-light")
+    app.render($&rs, $&fonts)
+    h1 := rs.pixel_sample_hash()
+    save_if_requested(&shot_dir, "1.0x_empty_light.png", $&rs)
+
+    app.set_theme_by_name("obsidian-dark")
+    app.open_file("main.xu", 1, 1, &fonts)
+    app.prefs_open = true
+    app.prefs_tab = 1
+    app.hover_x = 12
+    app.hover_y = 12
+    app.render($&rs, $&fonts)
+    h2 := rs.pixel_sample_hash()
+    save_if_requested(&shot_dir, "1.0x_editor_prefs_dark.png", $&rs)
+
+    rs.ensure_size_scaled(1120, 720, 1680, 1080)
+    app.render($&rs, $&fonts)
+    h3 := rs.pixel_sample_hash()
+    save_if_requested(&shot_dir, "1.5x_editor_prefs_dark.png", $&rs)
+
+    app.open_font_picker(0)
+    app.render($&rs, $&fonts)
+    h4 := rs.pixel_sample_hash()
+    save_if_requested(&shot_dir, "1.5x_editor_picker_dark.png", $&rs)
+
+    rs.ensure_size_scaled(1120, 720, 2240, 1440)
+    app.render($&rs, $&fonts)
+    h5 := rs.pixel_sample_hash()
+    save_if_requested(&shot_dir, "2.0x_editor_picker_dark.png", $&rs)
+
+    s.check(h1 != 0 && h2 != 0 && h3 != 0 && h4 != 0 && h5 != 0, "all HiDPI render hashes non-zero")
+    s.check(h1 != h2 && h3 != h4, "distinct frames produce distinct hashes")
+
+    // Empty state + prefs + picker at 1.5x
+    $c_emp := fcore.config_default()
+    $app_emp := fapp.app_new(1120, 720, c_emp, ".")
+    app_emp.prefs_open = true
+    app_emp.prefs_tab = 1
+    rs.ensure_size_scaled(1120, 720, 1680, 1080)
+    app_emp.render($&rs, $&fonts)
+    save_if_requested(&shot_dir, "1.5x_empty_prefs_dark.png", $&rs)
+
+    println("[CLARITY-FONTS-TEST] passed=" + str(s.passed) + " failed=" + str(s.failed))
+    if s.failed > 0 { <<< 1 }
+}

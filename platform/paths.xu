@@ -153,38 +153,43 @@ fn scan_font_dir_match(dir &string, needle &string, out_fallback $&string) strin
     << ""
 }
 
+fn has_font_ext(low &string) bool {
+    $base := *low + ""
+    hash_i := fcore.last_index_of_byte(&base, 35)
+    if hash_i > 0 { base = base[0:hash_i] }
+    << fcore.ends_with(&base, ".ttf") || fcore.ends_with(&base, ".otf") || fcore.ends_with(&base, ".ttc")
+}
+
 pub fn platform_resolve_font_family(family &string) string {
     tr := strings.trim_space(family)
     low := fcore.to_lower_ascii(&tr)
     if low.len == 0 || low == "default" || low == "jetbrains mono" || low == "jetbrainsmono" {
         << ""
     }
-    if fcore.ends_with(&low, ".ttf") || fcore.ends_with(&low, ".otf") {
+    if has_font_ext(&low) {
         << platform_expand_path(&tr)
     }
-    os_id := xu_target_os()
-    $dirs := []string{}
-    if os_id == PLAT_MACOS {
-        home := os.getenv("HOME")
-        dirs = ["/System/Library/Fonts", "/System/Library/Fonts/Supplemental", "/Library/Fonts"]
-        if home.len > 0 { dirs.push(home + "/Library/Fonts") }
-    } else if os_id == PLAT_LINUX {
-        home := os.getenv("HOME")
-        dirs = ["/usr/share/fonts/truetype", "/usr/share/fonts"]
-        if home.len > 0 { dirs.push(home + "/.local/share/fonts") }
-    } else if os_id == PLAT_WINDOWS {
-        dirs = ["C:\\Windows\\Fonts"]
-    } else {
-        << ""
-    }
+    if xu_target_os() == PLAT_XUOS { << "" }
     needle := strip_font_key(&low)
     if needle.len == 0 { << "" }
-    $fallback := ""
-    for i in 0:dirs.len {
-        hit := scan_font_dir_match(&dirs[i], &needle, $&fallback)
-        if hit.len > 0 { << hit }
+    sys_fonts := platform_list_system_fonts()
+    $exact_hit := ""
+    $sub_hit := ""
+    for i in 0:sys_fonts.len {
+        fk := strip_font_key(&sys_fonts[i].family)
+        lk := strip_font_key(&sys_fonts[i].localized)
+        p := sys_fonts[i].path + ""
+        pl := fcore.to_lower_ascii(&p)
+        if fk == needle || (lk.len > 0 && lk == needle) {
+            if fcore.ends_with(&pl, ".ttf") { << p }
+            if exact_hit.len == 0 { exact_hit = p }
+        } else if fcore.index_of(&fk, needle + "", 0) >= 0 || (lk.len > 0 && fcore.index_of(&lk, needle + "", 0) >= 0) {
+            if sub_hit.len == 0 || fcore.ends_with(&pl, ".ttf") { sub_hit = p }
+        }
     }
-    << fallback
+    if exact_hit.len > 0 { << exact_hit }
+    if sub_hit.len > 0 { << sub_hit }
+    << ""
 }
 
 fn read_bundled_config(name &string) string {
@@ -210,7 +215,48 @@ fn apply_env_update_mirror(cfg $&fcore.ForgeConfig) {
     if env_um.len > 0 { cfg.update_mirror = env_um }
 }
 
+fn apply_system_xun_defaults(cfg $&fcore.ForgeConfig, raw &string) {
+    if raw.len == 0 { << }
+    lines := strings.split(raw, "\n")
+    for i in 0:lines.len {
+        ln := strings.trim_space(&lines[i])
+        if ln.len == 0 || fcore.starts_with(&ln, "#") { -> }
+        $sep := -1
+        for j in 0:ln.len {
+            c := ln[j] & 255
+            if c == 58 || c == 61 {
+                sep = j
+                <-
+            }
+        }
+        if sep <= 0 { -> }
+        kr := ln[0:sep]
+        vr := ln[sep + 1 : ln.len]
+        k := fcore.to_lower_ascii(&strings.trim_space(&kr))
+        $v := strings.trim_space(&vr)
+        if fcore.starts_with(&v, "!b ") { v = strings.trim_space(&v[3:v.len]) }
+        if v.len >= 2 && (v[0] & 255) == 34 && (v[v.len - 1] & 255) == 34 { v = v[1 : v.len - 1] }
+        vl := fcore.to_lower_ascii(&v)
+        if k == "theme" {
+            if vl == "light" { cfg.theme_name = "paper-light" }
+            else if vl == "dark" { cfg.theme_name = "obsidian-dark" }
+        } else if k == "font_size" {
+            cfg.font_size = fcore.clamp_i(fcore.parse_int_def(&v, cfg.font_size), 10, 36)
+        }
+    }
+}
+
+fn load_system_xun_raw() string {
+    if xu_target_os() == PLAT_XUOS {
+        rt := try_read("/tmp/xu/system.xun", "")
+        if rt.len > 0 { << rt }
+        << try_read("/etc/xu/system.xun", "")
+    }
+    << try_read(platform_system_config_path(), "")
+}
+
 pub fn platform_load_config() fcore.ForgeConfig {
+    sys_raw := load_system_xun_raw()
     dir := platform_data_dir()
     name := "config.xun"
     user_path := plat_join_path(&dir, &name)
@@ -233,6 +279,7 @@ pub fn platform_load_config() fcore.ForgeConfig {
         << cfg
     }
     $cfg := fcore.config_default()
+    apply_system_xun_defaults($&cfg, &sys_raw)
     apply_env_update_mirror($&cfg)
     << cfg
 }
@@ -361,6 +408,11 @@ pub fn platform_discover_skin_files(root_dir &string) []string {
     rel_dir := "skins"
     scan_skin_dir_into(&rel_dir, $&seen, $&out)
     if xu_target_os() != PLAT_XUOS {
+        shared := platform_shared_assets_dirs()
+        for si in 0:shared.len {
+            sh_skins := plat_join_path(&shared[si], &sub)
+            scan_skin_dir_into(&sh_skins, $&seen, $&out)
+        }
         args := os.args()
         if args.len > 0 && args[0].len > 0 {
             exe_dir := plat_path_parent(&args[0])

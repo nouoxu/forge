@@ -281,6 +281,16 @@ pub fn render_updates_tab(raster $&plat.SwRaster, fonts $&frend.FontContext, app
     _ := fonts.draw_mono_text_cy(raster, lx + 12, cli_box_y + 30, 20, 10.5, th.muted_rgb, 230, false, &c2, lx + 10, cli_box_y + 28, lx + bw - 124, cli_box_y + 52)
     draw_tonal_btn(raster, fonts, th, lx + bw - 114, cli_box_y + 15, 102, 28, btn_r, fi18n.tr(loc, "forge.upd_copy_cli"), true, app.hover_x, app.hover_y)
 
+    // About / Feedback (support@ripetap.com) & Sponsor row
+    ab_y := cli_box_y + 68
+    half_w := (bw - 8) / 2
+    draw_tonal_btn(raster, fonts, th, lx, ab_y, half_w, 28, btn_r, "关于 · support@ripetap.com", true, app.hover_x, app.hover_y)
+    sp_hov := fcore.rect_contains(lx + half_w + 8, ab_y, bw - half_w - 8, 28, app.hover_x, app.hover_y)
+    raster.fill_rounded_rect(lx + half_w + 8, ab_y, bw - half_w - 8, 28, btn_r, fcore.sel_i(sp_hov, 0xF59E0B, 0xD97706))
+    sp_s := "赞赏支持 · Sponsor"
+    stw := fonts.ui_text_width(11.5, &sp_s)
+    _ := fonts.draw_ui_text_cy(raster, lx + half_w + 8 + fcore.max_i(4, (bw - half_w - 8 - stw) / 2), ab_y, 28, 11.5, 0xFFFFFF, 255, true, &sp_s, lx + half_w + 10, ab_y, lx + bw - 2, ab_y + 28)
+
     // Footer: Save config.xun
     fy := py + ph - STUDIO_FOOTER_OFF
     raster.fill_rect(lx, fy - 10, bw, 1, div_c)
@@ -338,6 +348,17 @@ pub fn handle_updates_click(app $&ForgeApp, mx int, my int, px int, py int, pw i
         cmd := "forge self-update"
         _ := plat.host_clipboard_set(&cmd)
         app.show_toast(fi18n.tr(app.locale, "forge.upd_cli_hdr"), cmd)
+        << true
+    }
+
+    ab_y := cli_box_y + 68
+    if my >= ab_y && my < ab_y + 28 {
+        half_w := (bw - 8) / 2
+        if mx >= lx && mx < lx + half_w {
+            app.open_about_modal()
+        } else if mx >= lx + half_w + 8 && mx <= lx + bw {
+            app.open_sponsor_modal()
+        }
         << true
     }
 
