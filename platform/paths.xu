@@ -407,7 +407,10 @@ pub fn platform_discover_skin_files(root_dir &string) []string {
     }
     rel_dir := "skins"
     scan_skin_dir_into(&rel_dir, $&seen, $&out)
-    if xu_target_os() != PLAT_XUOS {
+    if xu_target_os() == PLAT_XUOS {
+        etc_skins := "/etc/skins"
+        scan_skin_dir_into(&etc_skins, $&seen, $&out)
+    } else {
         shared := platform_shared_assets_dirs()
         for si in 0:shared.len {
             sh_skins := plat_join_path(&shared[si], &sub)
