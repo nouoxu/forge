@@ -48,7 +48,7 @@ pub fn palette_all_actions() []PaletteAction {
         PaletteAction{id: "open_prefs", label: "Open Editor Settings", hint: plat.platform_shortcut(",")},
         PaletteAction{id: "open_system_settings", label: "Open Xu System Settings (assets)", hint: "System"},
         PaletteAction{id: "open_app_store", label: "Open Xu App Store (assets)", hint: "Store"},
-        PaletteAction{id: "open_about", label: "About Forge & Feedback (support@ripetap.com)", hint: "About"},
+        PaletteAction{id: "open_about", label: "About Forge & Feedback (nouoxu@gmail.com)", hint: "About"},
         PaletteAction{id: "open_sponsor", label: "Sponsor RipeTap (QR Code)", hint: "Sponsor"},
         PaletteAction{id: "select_code_font", label: "Select Code Font (System Fonts)...", hint: "Font"},
         PaletteAction{id: "select_ui_font", label: "Select UI Font (System Fonts)...", hint: "Font"},

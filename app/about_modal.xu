@@ -5,7 +5,7 @@ fi18n #forge/i18n
 plat #forge/platform
 frend #forge/render
 
-pub const SUPPORT_EMAIL = "support@ripetap.com"
+pub const SUPPORT_EMAIL = "nouoxu@gmail.com"
 pub const SPONSOR_KOFI_URL = "https://ko-fi.com/ripetap"
 
 fn about_rect(a &ForgeApp, out_x $&int, out_y $&int, out_w $&int, out_h $&int) {

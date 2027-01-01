@@ -281,10 +281,10 @@ pub fn render_updates_tab(raster $&plat.SwRaster, fonts $&frend.FontContext, app
     _ := fonts.draw_mono_text_cy(raster, lx + 12, cli_box_y + 30, 20, 10.5, th.muted_rgb, 230, false, &c2, lx + 10, cli_box_y + 28, lx + bw - 124, cli_box_y + 52)
     draw_tonal_btn(raster, fonts, th, lx + bw - 114, cli_box_y + 15, 102, 28, btn_r, fi18n.tr(loc, "forge.upd_copy_cli"), true, app.hover_x, app.hover_y)
 
-    // About / Feedback (support@ripetap.com) & Sponsor row
+    // About / Feedback (nouoxu@gmail.com) & Sponsor row
     ab_y := cli_box_y + 68
     half_w := (bw - 8) / 2
-    draw_tonal_btn(raster, fonts, th, lx, ab_y, half_w, 28, btn_r, "关于 · support@ripetap.com", true, app.hover_x, app.hover_y)
+    draw_tonal_btn(raster, fonts, th, lx, ab_y, half_w, 28, btn_r, "关于 · nouoxu@gmail.com", true, app.hover_x, app.hover_y)
     sp_hov := fcore.rect_contains(lx + half_w + 8, ab_y, bw - half_w - 8, 28, app.hover_x, app.hover_y)
     raster.fill_rounded_rect(lx + half_w + 8, ab_y, bw - half_w - 8, 28, btn_r, fcore.sel_i(sp_hov, 0xF59E0B, 0xD97706))
     sp_s := "赞赏支持 · Sponsor"
