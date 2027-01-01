@@ -2,6 +2,7 @@
 $xuos
 
 fcore #forge/core
+#os
 #strings
 
 pub struct HostDesktopWindow {
@@ -188,9 +189,67 @@ pub fn fs_exists(path &string) bool {
     << try_read(*path + "", sentinel + "") != sentinel
 }
 
+fn xuos_has_telemetry_child(path &string) bool {
+    raw := sys_native_telemetry(1)
+    if raw.len == 0 { << false }
+    $pfx := *path + ""
+    if !fcore.ends_with(&pfx, "/") { pfx = pfx + "/" }
+    lines := strings.split(&raw, "\n")
+    for i in 0:lines.len {
+        ln := strings.trim_space(&lines[i])
+        if ln.len == 0 { -> }
+        ti := fcore.index_of_byte(&ln, 9, 0)
+        $fp := ln + ""
+        if ti >= 0 { fp = ln[0:ti] }
+        if fcore.starts_with(&fp, pfx + "") && fp.len > pfx.len {
+            << true
+        }
+    }
+    << false
+}
+
+fn xuos_stat_ex_safe(path string) os.StatInfo {
+    << os.stat_ex(path) >>> (err) {
+        _ := err
+        << os.StatInfo{size: -1, is_dir: false, mode: 0, mod_time_ns: 0, atime_ns: 0, ino: 0, uid: 0, gid: 0, nlink: 0}
+    }
+}
+
+fn xuos_read_dir_safe(path string) string {
+    << os.read_dir(path) >>> (err) {
+        _ := err
+        << ""
+    }
+}
+
+fn xuos_rename_safe(src string, dst string) int {
+    << os.rename(src, dst) >>> (err) {
+        _ := err
+        << -1
+    }
+}
+
+fn xuos_push_dir_uniq(out $&[]DirEntryItem, name string, is_dir bool, size int) {
+    if name.len == 0 || name == "." || name == ".." { << }
+    for i in 0:out.len {
+        if out[i].name == name {
+            if is_dir && !out[i].is_dir {
+                out[i].is_dir = true
+                out[i].size = 0
+            }
+            <<
+        }
+    }
+    out.push(DirEntryItem{name: name, is_dir: is_dir, size: size})
+}
+
 pub fn fs_is_dir(path &string) bool {
-    << *path == "/" || *path == "/tmp" || *path == "/etc" || *path == "/bin" ||
-       *path == "/Volumes/NVMe" || *path == "/Volumes/SATA"
+    if *path == "/" || *path == "/tmp" || *path == "/etc" || *path == "/bin" ||
+       *path == "/apps" || *path == "/Volumes" || *path == "/Volumes/NVMe" || *path == "/Volumes/SATA" {
+        << true
+    }
+    if os.is_dir(*path + "") { << true }
+    << xuos_has_telemetry_child(path)
 }
 
 pub fn fs_stat_size(path &string) int {
@@ -203,29 +262,54 @@ pub fn fs_stat_size(path &string) int {
 pub fn fs_list_dir(path &string) []DirEntryItem {
     raw := sys_native_telemetry(1)
     $out := []DirEntryItem{}
-    if raw.len == 0 { << out }
     $pfx := *path + ""
     if !fcore.ends_with(&pfx, "/") { pfx = pfx + "/" }
-    lines := strings.split(&raw, "\n")
-    for i in 0:lines.len {
-        ln := lines[i]
-        ti := fcore.index_of_byte(&ln, 9, 0)
-        $fp := ln + ""
-        $sz := 0
-        if ti >= 0 {
-            fp = ln[0:ti]
-            sz_s := ln[ti + 1 : ln.len]
-            sz = fcore.parse_int_def(&sz_s, 0)
-        }
-        if fcore.starts_with(&fp, pfx + "") && fp.len > pfx.len {
-            rest := fp[pfx.len : fp.len]
-            if fcore.index_of_byte(&rest, 47, 0) < 0 {
-                out.push(DirEntryItem{name: rest, is_dir: false, size: sz})
-            } else if fcore.ends_with(&rest, "/") {
-                dnm := rest[0 : rest.len - 1]
-                if fcore.index_of_byte(&dnm, 47, 0) < 0 {
-                    out.push(DirEntryItem{name: dnm, is_dir: true, size: 0})
+    if raw.len > 0 {
+        lines := strings.split(&raw, "\n")
+        for i in 0:lines.len {
+            ln := strings.trim_space(&lines[i])
+            if ln.len == 0 { -> }
+            ti := fcore.index_of_byte(&ln, 9, 0)
+            $fp := ln + ""
+            $sz := 0
+            if ti >= 0 {
+                fp = ln[0:ti]
+                sz_s := ln[ti + 1 : ln.len]
+                sz = fcore.parse_int_def(&sz_s, 0)
+            }
+            if fcore.starts_with(&fp, pfx + "") && fp.len > pfx.len {
+                rest := fp[pfx.len : fp.len]
+                si := fcore.index_of_byte(&rest, 47, 0)
+                if si < 0 {
+                    xuos_push_dir_uniq($&out, rest, false, sz)
+                } else if si > 0 {
+                    dnm := rest[0:si]
+                    xuos_push_dir_uniq($&out, dnm, true, 0)
                 }
+            }
+        }
+    }
+    raw_rd := xuos_read_dir_safe(*path + "")
+    if raw_rd.len > 0 {
+        rlines := strings.split(&raw_rd, "\n")
+        for ri in 0:rlines.len {
+            nm := strings.trim_space(&rlines[ri])
+            if nm.len == 0 || nm == "." || nm == ".." { -> }
+            if fcore.ends_with(&nm, "/") {
+                dnm := nm[0 : nm.len - 1]
+                xuos_push_dir_uniq($&out, dnm, true, 0)
+            } else {
+                child := pfx + nm
+                $is_d := false
+                $sz := 0
+                st := xuos_stat_ex_safe(child + "")
+                if st.size >= 0 {
+                    is_d = st.is_dir
+                    if !is_d { sz = st.size }
+                } else {
+                    is_d = xuos_has_telemetry_child(&child)
+                }
+                xuos_push_dir_uniq($&out, nm, is_d, sz)
             }
         }
     }
@@ -233,24 +317,38 @@ pub fn fs_list_dir(path &string) []DirEntryItem {
 }
 
 pub fn fs_mkdir(path &string) bool {
-    _ := path
-    << false
+    _ := os.mkdir_all(*path + "") >>> (err) {
+        _ := err
+        << false
+    }
+    << true
 }
 
 pub fn fs_remove(path &string) bool {
-    _ := path
-    << false
+    _ := os.remove(*path + "") >>> (err) {
+        _ := err
+        << false
+    }
+    << true
 }
 
 pub fn fs_remove_all(path &string) bool {
-    _ := path
-    << false
+    _ := os.remove_all(*path + "") >>> (err) {
+        _ := err
+        << false
+    }
+    << true
 }
 
 pub fn fs_rename(src &string, dst &string) bool {
-    _ := src
-    _ := dst
-    << false
+    ok := xuos_rename_safe(*src + "", *dst + "")
+    if ok >= 0 { << true }
+    if fs_is_dir(src) { << false }
+    sentinel := "__XUOS_NO_FILE__"
+    body := try_read(*src + "", sentinel + "")
+    if body == sentinel { << false }
+    if !atomic_write_file(*dst + "", body) { << false }
+    << fs_remove(src)
 }
 
 pub fn exec_external_cmd(
