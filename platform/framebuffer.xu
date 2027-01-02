@@ -33,6 +33,29 @@ fn fb_round_i(v f64) int {
     << int(v - 0.5)
 }
 
+pub fn sw_raster_from_va(w int, h int, va u64) SwRaster {
+    cw := fcore.clamp_i(w, 64, 8192)
+    ch := fcore.clamp_i(h, 64, 8192)
+    $pixels := ""
+    if va == u64(0) {
+        sp := " "
+        pixels = strings.repeat(&sp, cw * ch * 4)
+    }
+    << SwRaster{
+        width: cw,
+        height: ch,
+        logical_w: cw,
+        logical_h: ch,
+        scale: 1.0,
+        scale_x: 1.0,
+        scale_y: 1.0,
+        pixels: pixels,
+        fb_va: va,
+        dirty_y0: 0,
+        dirty_y1: ch
+    }
+}
+
 pub fn sw_raster_new(w int, h int) SwRaster {
     cw := fcore.clamp_i(w, 64, 8192)
     ch := fcore.clamp_i(h, 64, 8192)

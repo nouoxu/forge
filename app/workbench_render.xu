@@ -4,6 +4,8 @@ fcore #forge/core
 fi18n #forge/i18n
 plat #forge/platform
 frend #forge/render
+#time
+#ui/widgets
 
 pub fn find_bar_origin(a &ForgeApp, out_bx $&int, out_by $&int, out_bw $&int) {
     if a.is_split() {
@@ -272,30 +274,10 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
     }
 
     if a.cfg.chrome_style != fcore.CHROME_ZEN && a.confirm_mode == 0 && !a.ctx_menu.open && !a.palette_open && !a.quick_open && !a.save_as_open && !a.ws_modal.open {
-        if a.hover_y >= 0 && a.hover_y < fcore.TITLEBAR_H {
-            wbtn := plat.win_ctrl_hit_btn(&a.win_ctrl_policy, 0, 0, a.hover_x, a.hover_y)
-            if wbtn >= 0 {
-                slots := plat.win_ctrl_slots(&a.win_ctrl_policy)
-                $wc_ax := 16
-                $wc_ay := 16
-                for si in 0:slots.len {
-                    if slots[si] == wbtn {
-                        plat.win_ctrl_slot_center(slots.len, si, 0, 0, $&wc_ax, $&wc_ay)
-                    }
-                }
-                if wbtn == plat.WIN_BTN_CLOSE {
-                    draw_tooltip(raster, fonts, &th_snap, wc_ax, 46, fi18n.tr(a.locale, "forge.win_close"), a.width)
-                } else if wbtn == plat.WIN_BTN_MIN {
-                    draw_tooltip(raster, fonts, &th_snap, wc_ax, 46, fi18n.tr(a.locale, "forge.win_min"), a.width)
-                } else if wbtn == plat.WIN_BTN_MAX {
-                    mtip := fcore.sel_s(a.window_maximized, fi18n.tr(a.locale, "forge.win_restore"), fi18n.tr(a.locale, "forge.win_max"))
-                    draw_tooltip(raster, fonts, &th_snap, wc_ax, 46, mtip, a.width)
-                } else if wbtn == plat.WIN_BTN_PIN {
-                    ptip := fcore.sel_s(a.window_pinned, fi18n.tr(a.locale, "forge.win_unpin"), fi18n.tr(a.locale, "forge.win_pin"))
-                    draw_tooltip(raster, fonts, &th_snap, wc_ax, 46, ptip, a.width)
-                }
-            }
-        }
+        $tip_key := -1
+        $tip_ax := 0
+        $tip_y := 0
+        $tip_txt := ""
         if a.hover_y >= TOOLBAR_BTN_Y && a.hover_y < TOOLBAR_BTN_Y + TOOLBAR_BTN_H {
             tips := [
                 fi18n.tr(a.locale, "forge.btn_save") + " (" + plat.platform_shortcut("S") + ")",
@@ -309,32 +291,54 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
             for bi in 0:TOOLBAR_BTN_COUNT {
                 bx := toolbar_btn_x(a.width, bi)
                 if a.hover_x >= bx && a.hover_x < bx + TOOLBAR_BTN_W {
-                    draw_tooltip(raster, fonts, &th_snap, bx + TOOLBAR_BTN_W / 2, 48, tips[bi], a.width)
+                    tip_key = 100 + bi
+                    tip_ax = bx + TOOLBAR_BTN_W / 2
+                    tip_y = 48
+                    tip_txt = tips[bi]
                 }
             }
         }
-        if a.is_split() {
+        if tip_key < 0 && a.is_split() {
             for ri in 0:a.group_rects.len {
                 gr := &a.group_rects[ri]
                 if gr.tab_h > 0 && a.hover_y >= gr.tab_y + 4 && a.hover_y < gr.tab_y + gr.tab_h - 4 {
                     if a.hover_x >= gr.x + gr.w - 66 && a.hover_x < gr.x + gr.w - 46 {
-                        draw_tooltip(raster, fonts, &th_snap, gr.x + gr.w - 56, gr.tab_y + gr.tab_h + 4, fi18n.tr(a.locale, "forge.split_right_tip"), a.width)
+                        tip_key = 200 + ri * 4
+                        tip_ax = gr.x + gr.w - 56
+                        tip_y = gr.tab_y + gr.tab_h + 4
+                        tip_txt = fi18n.tr(a.locale, "forge.split_right_tip")
                     } else if a.hover_x >= gr.x + gr.w - 44 && a.hover_x < gr.x + gr.w - 24 {
-                        draw_tooltip(raster, fonts, &th_snap, gr.x + gr.w - 34, gr.tab_y + gr.tab_h + 4, fi18n.tr(a.locale, "forge.split_down_tip"), a.width)
+                        tip_key = 201 + ri * 4
+                        tip_ax = gr.x + gr.w - 34
+                        tip_y = gr.tab_y + gr.tab_h + 4
+                        tip_txt = fi18n.tr(a.locale, "forge.split_down_tip")
                     } else if a.hover_x >= gr.x + gr.w - 22 && a.hover_x < gr.x + gr.w - 2 {
-                        draw_tooltip(raster, fonts, &th_snap, gr.x + gr.w - 12, gr.tab_y + gr.tab_h + 4, fi18n.tr(a.locale, "forge.split_close_group_tip"), a.width)
+                        tip_key = 202 + ri * 4
+                        tip_ax = gr.x + gr.w - 12
+                        tip_y = gr.tab_y + gr.tab_h + 4
+                        tip_txt = fi18n.tr(a.locale, "forge.split_close_group_tip")
                     }
                 }
             }
         }
-        if sb_w > 0 && a.hover_y >= sb_top && a.hover_y <= sb_top + SIDEBAR_HDR_H {
+        if tip_key < 0 && sb_w > 0 && a.hover_y >= sb_top && a.hover_y <= sb_top + SIDEBAR_HDR_H {
             if a.hover_x >= sb_x + sb_w - 54 && a.hover_x < sb_x + sb_w - 30 {
-                tip_ws := fi18n.tr(a.locale, "forge.ws_tip") + " (" + plat.platform_shortcut("O") + ")"
-                draw_tooltip(raster, fonts, &th_snap, sb_x + sb_w - 42, sb_top + SIDEBAR_HDR_H + 6, tip_ws, a.width)
+                tip_key = 300
+                tip_ax = sb_x + sb_w - 42
+                tip_y = sb_top + SIDEBAR_HDR_H + 6
+                tip_txt = fi18n.tr(a.locale, "forge.ws_tip") + " (" + plat.platform_shortcut("O") + ")"
             } else if a.hover_x >= sb_x + sb_w - 30 && a.hover_x < sb_x + sb_w {
-                draw_tooltip(raster, fonts, &th_snap, sb_x + sb_w - 18, sb_top + SIDEBAR_HDR_H + 6, fi18n.tr(a.locale, "forge.refresh_tip"), a.width)
+                tip_key = 301
+                tip_ax = sb_x + sb_w - 18
+                tip_y = sb_top + SIDEBAR_HDR_H + 6
+                tip_txt = fi18n.tr(a.locale, "forge.refresh_tip")
             }
         }
+        if a.tt_tracker.should_show(tip_key, i64(time.now() / 1000000)) {
+            draw_tooltip(raster, fonts, &th_snap, tip_ax, tip_y, tip_txt, a.width)
+        }
+    } else {
+        a.tt_tracker.reset()
     }
     if a.quick_open { render_quick_open(raster, fonts, a) }
     if a.palette_open { render_command_palette(raster, fonts, a) }

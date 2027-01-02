@@ -129,6 +129,7 @@ pub struct ForgeApp {
     pub request_window_drag bool
     pub win_ctrl_policy plat.WindowControlPolicy
     pub wc_touch widgets.WindowControlTouchState
+    pub tt_tracker widgets.TooltipHoverTracker
     pub window_maximized bool
     pub window_pinned bool
     pub window_focused bool
@@ -275,6 +276,7 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         request_window_drag: false,
         win_ctrl_policy: plat.platform_win_ctrl_policy(),
         wc_touch: widgets.window_control_touch_state_new(widgets.WIN_INPUT_AUTO),
+        tt_tracker: widgets.tooltip_hover_tracker_new(widgets.TOOLTIP_DEFAULT_DELAY_MS),
         window_maximized: false,
         window_pinned: false,
         window_focused: true,

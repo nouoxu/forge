@@ -1,7 +1,6 @@
 @main
 
 fcore #forge/core
-fi18n #forge/i18n
 plat #forge/platform
 ftext #forge/text
 fsyn #forge/syntax
@@ -9,7 +8,6 @@ ftools #forge/tools
 frend #forge/render
 fapp #forge/app
 #os
-#strings
 
 fn read_ev_i32(buf &string, off int) int {
     $v := (buf[off] & 255) |
@@ -76,33 +74,6 @@ fn parse_file_loc(raw &string, out_path $&string, out_line $&int, out_col $&int)
     }
     *out_path = prefix
     *out_line = v1
-}
-
-fn sanitize_ipc_clip(s &string) string {
-    $out := ""
-    lim := fcore.clamp_i(s.len, 0, 48)
-    for i in 0:lim {
-        ch := (*s)[i] & 255
-        if ch == 59 || ch == 10 || ch == 13 { out.push_byte(32) }
-        else { out.push_byte(ch) }
-    }
-    << out
-}
-
-fn send_xuos_exit_reply(app &fapp.ForgeApp) {
-    thm := fcore.sel_s(app.theme.is_dark, "dark", "light")
-    $fp := "/tmp/hello.xu"
-    pi := app.active_pane_index()
-    if pi >= 0 { fp = app.panes[pi].doc.path + "" }
-    $reply := "theme=" + thm + ";path=" + fp
-    if app.ipc_clip.len > 0 {
-        sc := sanitize_ipc_clip(&app.ipc_clip)
-        if sc.len > 0 && reply.len + 6 + sc.len <= 128 {
-            reply = reply + ";clip=" + sc
-        }
-    }
-    if reply.len > 128 { reply = reply[0:128] }
-    _ := plat.bootstrap_native_send(&reply)
 }
 
 struct CliOptions {
@@ -419,145 +390,6 @@ fn run_headless_or_smoke(cfg fcore.ForgeConfig, opts &CliOptions) int {
         }
         println("[FORGE] SMOKE PASS v" + fcore.FORGE_VERSION + " tabs=" + str(app.panes.len) + " skins=" + str(app.skins.len) + " h_dark=" + str(h_dark) + " h_light=" + str(h_light) + " h_studio=" + str(h_studio) + " h_pal_tab=" + str(h_pal_tab) + " h_surf_tab=" + str(h_surf_tab) + " h_split=" + str(h_split))
     }
-    << 0
-}
-
-fn run_xuos_native() int {
-    $fw := fcore.DEF_WIN_W
-    $fh := fcore.DEF_WIN_H
-    _ := plat.fb_native_query_size($&fw, $&fh)
-    plat.set_fb_size(fw, fh)
-    mode_s := plat.sys_native_telemetry(6)
-    is_smoke := fcore.index_of(&mode_s, "smoke", 0) >= 0
-
-    $cfg := plat.platform_load_config()
-    cur_loc := plat.locale_native_get()
-    cfg.locale_tag = cur_loc + ""
-    $init_path := "/tmp/hello.xu"
-    $boot_ipc_ok := false
-    $ipc_clip := ""
-    for _ in 0:4 {
-        $tag := u64(0)
-        msg := plat.bootstrap_native_recv($&tag)
-        if msg.len == 0 { <- }
-        if tag == u64(0x58455831) && msg == "XEX-BOOT-CAP-OK!" {
-            boot_ipc_ok = true
-        } else if tag == u64(0x58415050) {
-            kvs := strings.split(&msg, ";")
-            for kv in kvs {
-                eq := fcore.index_of_byte(&kv, 61, 0)
-                if eq > 0 && eq + 1 < kv.len {
-                    k := kv[0:eq]
-                    v := kv[eq + 1 : kv.len]
-                    if k == "theme" {
-                        if v == "light" { cfg.theme_name = "paper-light" }
-                        else if v == "dark" { cfg.theme_name = "obsidian-dark" }
-                    } else if k == "path" && v.len > 1 {
-                        init_path = v + ""
-                    } else if k == "clip" && v.len > 0 {
-                        ipc_clip = v + ""
-                    }
-                }
-            }
-        }
-    }
-
-    $fonts := frend.font_context_new(cfg.font_size, cfg.line_height_pct, !is_smoke)
-    $app := fapp.app_new(fw, fh, cfg, "/tmp")
-    app.boot_ipc_ok = boot_ipc_ok
-    app.ipc_clip = ipc_clip
-    app.open_file(init_path, 0, 0, &fonts)
-    $raster := plat.sw_raster_new(fw, fh)
-    if raster.fb_va == u64(0) {
-        println("[XUFORGE] failed to map zero-copy framebuffer")
-        << 1
-    }
-
-    app.render($&raster, $&fonts)
-    raster.present_rows_native(0, fh)
-    if is_smoke {
-        h1 := raster.pixel_sample_hash()
-        app.set_theme_by_name(fcore.sel_s(app.theme.is_dark, "paper-light", "obsidian-dark"))
-        app.render($&raster, $&fonts)
-        raster.present_rows_native(0, fh)
-        h2 := raster.pixel_sample_hash()
-
-        zcfb_ok := raster.fb_va != u64(0) && plat.try_read("/dev/fb0", "__RETIRED__") == "__RETIRED__"
-        $inp_probe := [32]u8{}
-        $ninp_ok := false
-        unsafe {
-            if plat.input_native_poll((($&inp_probe[0]) as *raw u8) as u64, 32) >= 0 &&
-               plat.try_read("/dev/input", "__RETIRED__") == "__RETIRED__" {
-                ninp_ok = true
-            }
-        }
-        zh := "zh-CN"
-        ja := "ja-JP"
-        fr := "fr-FR"
-        nloc_ok := cur_loc == "en-US" && !plat.locale_native_set(&zh) &&
-                   fi18n.tr_loc_str(&zh, "forge.title") == "天工" &&
-                   fi18n.tr_loc_str(&ja, "forge.btn_save") == "保存" &&
-                   fi18n.tr_loc_str(&fr, "forge.title") == "Forge"
-        npwr_ok := !plat.sys_native_power_ctrl(0)
-        $tcp_out := ""
-        tcp_w := "GET /"
-        nnet_ok := !plat.net_native_tcp_close() &&
-                   plat.net_native_tcp_read(16, $&tcp_out) == -4 &&
-                   plat.net_native_tcp_write(&tcp_w) == -4 &&
-                   plat.net_native_tcp_handle() == -4 &&
-                   plat.try_read("/dev/tcp", "__RETIRED__") == "__RETIRED__"
-        t0 := plat.sys_native_telemetry(0)
-        ntel_ok := fcore.index_of(&t0, "abi=xuos", 0) >= 0 && fcore.index_of(&mode_s, "smoke", 0) >= 0
-        nipc_ok := boot_ipc_ok
-
-        println("[XUFORGE] ABI=xuos zcfb=" + str(fcore.sel_i(zcfb_ok, 1, 0)) +
-                " ninp=" + str(fcore.sel_i(ninp_ok, 1, 0)) +
-                " nloc=" + str(fcore.sel_i(nloc_ok, 1, 0)) +
-                " npwr=" + str(fcore.sel_i(npwr_ok, 1, 0)) +
-                " nnet=" + str(fcore.sel_i(nnet_ok, 1, 0)) +
-                " ntel=" + str(fcore.sel_i(ntel_ok, 1, 0)) +
-                " nipc=" + str(fcore.sel_i(nipc_ok, 1, 0)) +
-                " h1=" + str(h1) + " h2=" + str(h2) + " OK")
-        if h1 == 0 || h1 == h2 || !zcfb_ok || !ninp_ok || !nloc_ok || !npwr_ok || !nnet_ok || !ntel_ok || !nipc_ok {
-            << 3
-        }
-        send_xuos_exit_reply(&app)
-        << 0
-    }
-
-    _ := plat.fb_native_set_cursor(0)
-    $ibuf := [256]u8{}
-    while !app.request_exit {
-        $got := 0
-        unsafe { got = plat.input_native_poll((($&ibuf[0]) as *raw u8) as u64, 256) }
-        $dirty := app.tick()
-        $off := 0
-        while off + 16 <= got {
-            ek := int(ibuf[off]) | (int(ibuf[off + 1]) << 8)
-            ex := int(ibuf[off + 4]) | (int(ibuf[off + 5]) << 8)
-            ey := int(ibuf[off + 8]) | (int(ibuf[off + 9]) << 8)
-            ev := int(ibuf[off + 12]) | (int(ibuf[off + 13]) << 8) | (int(ibuf[off + 14]) << 16) | (int(ibuf[off + 15]) << 24)
-            off += 16
-            if ek == 6 {
-                code := ev & 0xFFFF
-                mods := (ev >> 16) & 0xFF
-                if code >= 32 && code < 127 && (mods & (fcore.MOD_CMD | fcore.MOD_CTRL | fcore.MOD_ALT)) == 0 {
-                    s := fcore.ascii_char(code)
-                    if app.handle_text_input(&s, &fonts) { dirty = true }
-                } else if app.handle_key_down(code, mods, &fonts) { dirty = true }
-            } else if dispatch_pointer_or_wheel($&app, $&fonts, ek, ex, ey, ev) {
-                dirty = true
-            }
-        }
-        if dirty || app.needs_full_redraw {
-            raster.reset_dirty()
-            app.render($&raster, $&fonts)
-            raster.present_rows_native(0, fh)
-        } else {
-            plat.platform_sleep_ms(8)
-        }
-    }
-    send_xuos_exit_reply(&app)
     << 0
 }
 

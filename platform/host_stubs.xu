@@ -1,12 +1,30 @@
 @forge/platform
 $hosted !wasi
 
+pub const XUOS_MENUBAR_H = 28
+pub const XUOS_DOCK_W = 88
+
 fn fb_zerocopy_map() u64 { << u64(0) }
 
 fn fb_zerocopy_present(y0 int, y1 int) bool {
     _ := y0
     _ := y1
     << false
+}
+
+pub fn xuos_comp_disconnect() {}
+pub fn xuos_comp_begin_drag() bool { << false }
+pub fn xuos_comp_minimize() bool { << false }
+pub fn xuos_comp_set_pin(on bool) bool {
+    _ := on
+    << false
+}
+
+pub fn xuos_window_map(want_max bool, pref_w int, pref_h int, out_w $&int, out_h $&int) u64 {
+    _ := want_max
+    *out_w = pref_w
+    *out_h = pref_h
+    << u64(0)
 }
 
 pub fn input_native_poll(buf_ptr u64, max_bytes int) int {

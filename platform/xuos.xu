@@ -21,6 +21,12 @@ fn fb_zerocopy_map() u64 { << xuos_ring_fb_map() }
 
 fn fb_zerocopy_present(y0 int, y1 int) bool { << xuos_ring_fb_present(y0, y1) }
 
+pub fn xuos_comp_disconnect() { xuos_comp_disconnect_impl() }
+
+pub fn xuos_window_map(want_max bool, pref_w int, pref_h int, out_w $&int, out_h $&int) u64 {
+    << xuos_window_map_impl(want_max, pref_w, pref_h, out_w, out_h)
+}
+
 pub fn input_native_poll(buf_ptr u64, max_bytes int) int { << xuos_ring_input_poll(buf_ptr, max_bytes) }
 
 pub fn vfs_native_read_vmo(path &string) string { << xuos_vfs_read_vmo(path) }
@@ -424,7 +430,35 @@ pub fn platform_load_bg_image(path &string) BgImage {
     << BgImage{width: w, height: h, rgba: pix, path: *path + ""}
 }
 
+fn xuos_decode_logo_bytes(raw &string, path_lbl string) BgImage {
+    if raw.len < 24 { << bg_image_empty() }
+    img := png.decode_rgba8_string(raw) >>> (err) {
+        _ := err
+        << bg_image_empty()
+    }
+    w := img.rect.max.x - img.rect.min.x
+    h := img.rect.max.y - img.rect.min.y
+    need := w * h * 4
+    if w <= 0 || h <= 0 || img.pix.len < need { << bg_image_empty() }
+    $pix := []u8{}
+    pix.resize_zero(need)
+    for i in 0:need {
+        pix[i] = img.pix[i]
+    }
+    << BgImage{width: w, height: h, rgba: pix, path: path_lbl}
+}
+
 pub fn platform_load_logo_image() BgImage {
+    raw_b := try_read("/apps/XuForge.xapp/logo.png", "")
+    if raw_b.len >= 24 {
+        img_b := xuos_decode_logo_bytes(&raw_b, "/apps/XuForge.xapp/logo.png")
+        if img_b.width > 0 { << img_b }
+    }
+    raw_e := embedded_logo_png_bytes()
+    if raw_e.len >= 24 {
+        img_e := xuos_decode_logo_bytes(&raw_e, "embedded:logo.png")
+        if img_e.width > 0 { << img_e }
+    }
     p := platform_find_asset("logo.png")
     << platform_load_bg_image(&p)
 }

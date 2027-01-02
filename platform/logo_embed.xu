@@ -1,0 +1,83 @@
+@forge/platform
+
+#strings
+// Embedded forge official logo PNG (2416 bytes, base64).
+// Used on XUOS when the bundle asset file is absent (e.g. standalone .xex).
+
+fn logo_b64_val(b int) int {
+    if b >= 65 && b <= 90 { << b - 65 }
+    if b >= 97 && b <= 122 { << b - 71 }
+    if b >= 48 && b <= 57 { << b + 4 }
+    if b == 43 { << 62 }
+    if b == 47 { << 63 }
+    << -1
+}
+
+fn logo_b64_decode(s &string) string {
+    $out := []u8{}
+    $i := 0
+    while i + 3 < s.len {
+        c0 := logo_b64_val(s[i] & 255)
+        c1 := logo_b64_val(s[i + 1] & 255)
+        b2 := s[i + 2] & 255
+        b3 := s[i + 3] & 255
+        if c0 < 0 || c1 < 0 { <- }
+        $c2 := 0
+        $c3 := 0
+        if b2 != 61 { c2 = logo_b64_val(b2) }
+        if b3 != 61 { c3 = logo_b64_val(b3) }
+        if c2 < 0 || c3 < 0 { <- }
+        v := (c0 << 18) | (c1 << 12) | (c2 << 6) | c3
+        out.push(u8((v >> 16) & 255))
+        if b2 != 61 { out.push(u8((v >> 8) & 255)) }
+        if b3 != 61 { out.push(u8(v & 255)) }
+        i += 4
+    }
+    if out.len == 0 { << "" }
+    $n := out.len
+    $sb := strings.new_byte_builder(n)
+    for j in 0:n {
+        sb.write_byte(int(out[j]))
+    }
+    << sb.to_string()
+}
+
+pub fn embedded_logo_png_bytes() string {
+    $b := strings.new_byte_builder(3224)
+    b.write_str("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAABmJLR0QA/wD/AP+gvaeTAAAJJUlEQVR4nO2bXWwU1xXH/2d2")
+    b.write_str("Zr/MFn+VFFSpagVmbdNSGlSlskSl5iF5IMEUnLZSm0iWTVKhIPWxgBRV4iHpW6USNUCUglSStkpqkqagRpVaSPqAE6yK+APH")
+    b.write_str("eYAQvhwby8He2ZnZe/qwO+OZ2fnctctCcyV/3HvO/fjde+65587uAF+k/+9EcSvk8/kOZuplpkeJ0MnMzUSUXonBhSVmVgHM")
+    b.write_str("ATxGRGeI+NTExMRknDaiTgBt3Ni9C8AhgDcyQ9d1TS6VDGIGmNk+LDiyziFXBh5niM669vpEBEkiyLLMyWTKICKFGROSRAcn")
+    b.write_str("JkbfcFTyAwtTyOfzDzLTSwB9R9M0oWnFhK4bvoOsHT5IXg3vJVcUBel0RqTTaWLmD4SgPVNTYyN+PQIhE5DPd/+EmX9fKhnS")
+    b.write_str("4mJBLpWMQIC7CW+Xy7KMXC5nyLJcAvDU5OT4H/16TvgJ8vmu/cw4rKpFeXFxUWIWDQbvLLDLhRBQ1YKUSFBCUZK729rWFGdm")
+    b.write_str("pt/16sFzAsorj8OFwiIVi0WEAd6dlUeAvFygaRoJwZRKJR9ub//y+MzM9Khbs2oLlPe89G9VLSqqWqDGhI9nGbncKmQy2aIQ")
+    b.write_str("9D23T5BctYmZjhiGnrhf4AHg88/vwDCMhCTxEbgW3TEBGzd27QZoS6GgJhoPniPI4SNnzM/Py0T0YD6/aadd4raAQ5qmceN5")
+    b.write_str("+yC4MHk5Yxg6VLXAQpQO2aXWBHR2dm4A0KFpRamx4F2aNcCbaWGhIBFRZz6f7zDLrAkQQvohwHpjBTn1mb1bpusamFkHpMfN")
+    b.write_str("cmlJgR/RNF32A2gEs//Fzm/iH88/jt/t24a2L6Wq5EF1zaSqqiwEP2LmrQkgQmepZHhEho1h9t/6eit+/P0NWJWWseUb7fjp")
+    b.write_str("Dzb41A/2F4ZhEIBuM29f8VavVYgCd2zfNjz23a8CQgBc+an8zywAwVXlXrpw6bJNl5IpoC1l9fvQ17L4TUx4gCGEAIAWs8R+")
+    b.write_str("Cii13+psABYQl2+JXvAeunDpskuX1QVg/hbAAqJwBwdfvRgbvlwuQETW/rFbANmVY5k1sw2OK/BBq+zUdcvZR5dnrgOffYrX")
+    b.write_str("LtzG1M3F2PBerO44ID68WWCtYsXsq1bZbuJLum6L4BBdFgKvDM/VDO+WuyagRofnsYpOOBtIgEVwiC4LgQufFDDyqbos8FUT")
+    b.write_str("ULO3t69gwL4O8gFh/oJFWf7K8O1lg6+agJrgwQCEzfS993WQDwj1F6K8BWYWdAyN3lk2+AgTEPGcL6G8gj77OsgHRPEX5Ycx")
+    b.write_str("jJMj8yiWRB3w1SA+kV8MeAYYQatcXuk1+/4ZYYDxAOqFB3wtIGaEZ3dYfj7Aq5W7DA94WkBMeDMTcrY32sqbqeoY9O4gRO6K")
+    b.write_str("Azx9wDIBLCc84LEFViwO8G3/fwfvNXY5TMHemP+tzvtst/uAYz/bUD7LYd8mJYf1cEW3vGMEnv/XLD6e1ZcZ3ikLOAWiwiOS")
+    b.write_str("D3hsU7OHdSzV48p5X/4rMLtg4PKcsaLwQF1xgK0wxAdEie/t8CwYb0/cgSG8QvPlgwcCJyAaPLM5AbXH90vwlW0gBP56aWHF")
+    b.write_str("4YGa4gAPh+YTB0SN773M/9zlom+/1WOrDR7wuQ5Xd1DdmFNee3zP1mQtTdrfPlqEIdiz3+q+a4cHfCwgHjwAAce+jhPfl72/")
+    b.write_str("0wLemlh62KEoMtauXevTd3x499gjxgFh53j4XcDuA1gIa6+7fcDsQgnvfVI2/2RSwZkzp/H++8M4fPi3SKczywoPxDgG/Rqw")
+    b.write_str("BCHPAwZeuwIwwOVfsO4HFbM3nemtOwK6YACM9vZ25PN5AEBvby86OjrQ3z+AK1cu1wEfKw4IW3mbMOR5wKkP573rBrR97do1")
+    b.write_str("HD16FIODgwCArq4unD79Np555uc4d+5cKFwUeegx6D3A6h5Cnwd4tOvdtrPgued+hWef3YdCofwYrKWlBSdP/gF79+4FEdUF")
+    b.write_str("D4Qcg/4DdMo56C5gnu0eg4h6zr/++hvo7e3F1atXAQCJRAIHDuzHiy8eRjab9YWrMQ6IvvJLcv+7gHUi1HmxuXjxIrZv347h")
+    b.write_str("4WGrdMeOHXjzzVNobW0NGFusOCDeyjsyHncBR3TnC1c9SL+j7tatafT1PYGzZ89aZd3dXejr6/Opv6xxQIDcDu4T3/u3HS/I")
+    b.write_str("6e/vR09Pj5UvFosOq4h7FFadAvEGWJG7fIBnfB+7bacsnU7hhRd+jb6+3VbZjRs3MTAwgAsXLrjq1xgHxF55+3U4JL6vB37d")
+    b.write_str("unV4+eVj2Lx5s1U2PHweg4NP4+bNm676QfDBx6BLGrDnq9TD43v/usHwPT09eOedvzvgjx8/jt27n6gH3srIS0qs2T819R+g")
+    b.write_str("B0AJFrBffO9bNwC+ubkZJ06cQCZT/i52sVjE/v37cfLkqx71o8FLEoGZraumfQvcliT6Si3H1cCfrmLARxZW10/mll+/fsOx")
+    b.write_str("353y6GYvSQkAmDXztgngMVlWHoDto+N6AJYDfm5uDrt27cLWrVsxNDSE6elpj/rx9ryiKAxgzMxbE0BEZ5LJ5Daz7G7Dm7KR")
+    b.write_str("kRGMjIz4yr2SHzwAZDIZA5BOm3nLCcqy9BcikhVFaRh4r1QPfDKZBhEpiYR4yyyzJmB0dHSKWUyk0xnhrHZ/wDMDTU1Zwcxj")
+    b.write_str("4+PjH5nljkhQkuQD6XSaFMXcGfcPvKIoaGpqIgAH7DL31+Koo6PzvGEY3759ezYgSLq34ImANWseMBRF+WBycvwhu9x9F2Ah")
+    b.write_str("aI8sy6VcbhXbG/EDaHR4gLF6dTMrimIA0tNunarLUOX79E9lMk3IZrP3PHwul0MulwMRPTk5Ofoft57nGyMzM5+NtrWtKaZS")
+    b.write_str("yYcliaBpGt1r8ERAc3MLVq9ezQD/8tKl8SNeuoEvTXV0dP6IiE7oui7Nz8/LhrGyH1TGk/vLkkkFLS2thqIoBhE9eenS2J89")
+    b.write_str("lRHhtbn167u2SBJeIsJWVS2IhYVCQtc1e5c+g/ce5ErCp1IpNDU1iWy2SWLm84C0x8vs7Snyi5P5/KadQpQOEVEnM+uqqsqG")
+    b.write_str("YZAQJeu2F3adtmF4l0aenHKSJIIkJaAoCmcymcqLkzwK4ODk5PhQlJHEfnW2u7t7fanEvULwowC6ADQTUSas3kokZi4AmAMw")
+    b.write_str("Kkl0xjCkoampDz++G2P5It2r6b8KOW5KZqMeUgAAAABJRU5ErkJggg==")
+    b64 := b.to_string()
+    << logo_b64_decode(&b64)
+}
