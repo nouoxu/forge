@@ -2,16 +2,16 @@
 
 #strings
 
-pub const FORGE_VERSION = "0.3.14"
+pub const FORGE_VERSION = "0.3.15"
 pub const FORGE_BUNDLE_ID = "org.xulang.forge"
 pub const FORGE_NAME = "Forge"
 pub const FORGE_NAME_ZH = "天工"
 
 pub const DEF_WIN_W = 1280
 pub const DEF_WIN_H = 800
-pub const TITLEBAR_H = 44
+pub const TITLEBAR_H = 46
 pub const TABBAR_H = 34
-pub const STATUSBAR_H = 28
+pub const STATUSBAR_H = 32
 pub const SIDEBAR_DEF_W = 240
 
 pub const MOD_SHIFT = 1

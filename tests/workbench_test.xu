@@ -505,7 +505,7 @@ fn main() {
     $ca := fapp.app_new(1280, 800, fcore.config_default(), ".")
     ca.cfg.lock_skin_geometry = true
     _ := ca.apply_skin_by_id_or_path("catppuccin-mocha")
-    s.check(ca.theme.name == "catppuccin-mocha" && ca.theme.corner_radius == 6 && ca.theme.tab_style == fcore.TAB_STYLE_LIFTED, "lock_skin_geometry preserves base skin geometry without manual overrides")
+    s.check(ca.theme.name == "catppuccin-mocha" && ca.theme.corner_radius == 8 && ca.theme.tab_style == fcore.TAB_STYLE_LIFTED, "lock_skin_geometry preserves base skin geometry without manual overrides")
     ca.cfg.lock_skin_geometry = false
 
     // Soft word_wrap: render hash diff, scroll_x=0, continuation row hit-test, hwheel blocked

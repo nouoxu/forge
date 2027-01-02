@@ -1,14 +1,14 @@
 @forge/core
 
-// Official XUOS VI Manual v2.6.0 Brand Palette
-pub const XU_BRAND_500 = 0xE11D48
+// Official XUUI 0.2.1 Neutral Obsidian / Pure Paper + Cinnabar Palette
+pub const XU_BRAND_500 = 0xDC1A45
 pub const XU_BRAND_600 = 0xBE123C
-pub const XU_BRAND_GLOW = 0xFF385C
-pub const XU_AMBER = 0xF59E0B
-pub const XU_SUCCESS = 0x10B981
+pub const XU_BRAND_GLOW = 0xE11D48
+pub const XU_AMBER = 0xFBBF24
+pub const XU_SUCCESS = 0x34D399
 pub const XU_SKY = 0x38BDF8
-pub const XU_PURPLE = 0xA855F7
-pub const XU_PINK = 0xEC4899
+pub const XU_PURPLE = 0xC084FC
+pub const XU_PINK = 0xF472B6
 pub const XU_BLUE = 0x60A5FA
 
 pub const TAB_STYLE_FLAT = 0
@@ -204,40 +204,40 @@ pub fn rgb_pack(r int, g int, b int) int {
 pub fn theme_obsidian_dark() EditorTheme {
     << EditorTheme{
         is_dark: true, name: "obsidian-dark", label: "Obsidian Dark", author: "Forge",
-        corner_radius: 6, tab_style: TAB_STYLE_LIFTED, density: DENSITY_NORMAL,
+        corner_radius: 8, tab_style: TAB_STYLE_LIFTED, density: DENSITY_NORMAL,
         border_contrast: BORDER_NORMAL, active_line_style: ACTIVE_LINE_FULL, is_custom: false,
-        bg_style: BG_SOLID, bg_gradient_end: 0x1B1024, bg_strength: 32, bg_image: "",
+        bg_style: BG_SOLID, bg_gradient_end: 0x18181B, bg_strength: 32, bg_image: "",
         scrollbar_style: SCROLLBAR_PILL, gutter_style: GUTTER_NORMAL, mono_font: "", ui_font: "",
-        canvas_bg: 0x0B0A0F, surface_bg: 0x121119, elevated_bg: 0x191722,
-        gutter_bg: 0x0E0D14, cur_line_bg: 0x1A1826, border_rgb: 0x2A2738,
-        fg_rgb: 0xF1F5F9, muted_rgb: 0x8E9BB0, cursor_rgb: XU_BRAND_GLOW,
-        selection_bg: 0x352D52, accent_rgb: XU_BRAND_500, indent_guide_rgb: 0x232030,
+        canvas_bg: 0x09090B, surface_bg: 0x111114, elevated_bg: 0x18181B,
+        gutter_bg: 0x09090B, cur_line_bg: 0x18181B, border_rgb: 0x27272A,
+        fg_rgb: 0xF4F4F5, muted_rgb: 0xA1A1AA, cursor_rgb: 0xFB7185,
+        selection_bg: 0x3B121E, accent_rgb: XU_BRAND_500, indent_guide_rgb: 0x222226,
         match_bg: 0x4A3A15, cur_match_bg: 0x92400E, bracket_bg: 0x2A3548,
-        diag_err_rgb: XU_BRAND_GLOW, diag_warn_rgb: XU_AMBER, diag_ok_rgb: XU_SUCCESS,
-        tok_kw: 0xFF5370, tok_type: 0x38BDF8, tok_fn: 0xC084FC,
-        tok_str: 0x34D399, tok_num: 0xFBBF24, tok_cmt: 0x64748B,
-        tok_op: 0xF59E0B, tok_own: 0xF472B6, tok_anno: 0x60A5FA,
-        tok_mod: 0x38BDF8, tok_punc: 0x94A3B8, tok_heading: 0xFF5370, tok_key: 0x7DD3FC
+        diag_err_rgb: 0xFB7185, diag_warn_rgb: XU_AMBER, diag_ok_rgb: XU_SUCCESS,
+        tok_kw: 0xFB7185, tok_type: 0x38BDF8, tok_fn: 0xC084FC,
+        tok_str: 0x34D399, tok_num: 0xFBBF24, tok_cmt: 0x71717A,
+        tok_op: 0xFBBF24, tok_own: 0xF472B6, tok_anno: 0x60A5FA,
+        tok_mod: 0x38BDF8, tok_punc: 0xA1A1AA, tok_heading: 0xFB7185, tok_key: 0x7DD3FC
     }
 }
 
 pub fn theme_paper_light() EditorTheme {
     << EditorTheme{
         is_dark: false, name: "paper-light", label: "Paper Light", author: "Forge",
-        corner_radius: 6, tab_style: TAB_STYLE_LIFTED, density: DENSITY_NORMAL,
+        corner_radius: 8, tab_style: TAB_STYLE_LIFTED, density: DENSITY_NORMAL,
         border_contrast: BORDER_NORMAL, active_line_style: ACTIVE_LINE_FULL, is_custom: false,
-        bg_style: BG_SOLID, bg_gradient_end: 0xEEF2F7, bg_strength: 32, bg_image: "",
+        bg_style: BG_SOLID, bg_gradient_end: 0xF4F4F5, bg_strength: 32, bg_image: "",
         scrollbar_style: SCROLLBAR_PILL, gutter_style: GUTTER_NORMAL, mono_font: "", ui_font: "",
-        canvas_bg: 0xFFFFFF, surface_bg: 0xF4F5F7, elevated_bg: 0xFAF9F7,
-        gutter_bg: 0xF9FAFB, cur_line_bg: 0xF1F5F9, border_rgb: 0xCBD5E1,
-        fg_rgb: 0x111827, muted_rgb: 0x64748B, cursor_rgb: XU_BRAND_600,
-        selection_bg: 0xFCE7F3, accent_rgb: XU_BRAND_600, indent_guide_rgb: 0xE2E8F0,
-        match_bg: 0xFEF08A, cur_match_bg: 0xFBBF24, bracket_bg: 0xDBEAFE,
-        diag_err_rgb: XU_BRAND_600, diag_warn_rgb: 0xD97706, diag_ok_rgb: 0x059669,
+        canvas_bg: 0xFAFAFA, surface_bg: 0xFFFFFF, elevated_bg: 0xF4F4F5,
+        gutter_bg: 0xFAFAFA, cur_line_bg: 0xF4F4F5, border_rgb: 0xE4E4E7,
+        fg_rgb: 0x09090B, muted_rgb: 0x52525B, cursor_rgb: XU_BRAND_600,
+        selection_bg: 0xFFE4E6, accent_rgb: XU_BRAND_600, indent_guide_rgb: 0xE4E4E7,
+        match_bg: 0xFEF08A, cur_match_bg: 0xFBBF24, bracket_bg: 0xE0F2FE,
+        diag_err_rgb: XU_BRAND_600, diag_warn_rgb: 0x92400E, diag_ok_rgb: 0x047857,
         tok_kw: 0xBE123C, tok_type: 0x0369A1, tok_fn: 0x7E22CE,
-        tok_str: 0x047857, tok_num: 0x92400E, tok_cmt: 0x6B7280,
+        tok_str: 0x047857, tok_num: 0x92400E, tok_cmt: 0x52525B,
         tok_op: 0xB45309, tok_own: 0x9D174D, tok_anno: 0x1D4ED8,
-        tok_mod: 0x0284C7, tok_punc: 0x475569, tok_heading: 0xBE123C, tok_key: 0x0369A1
+        tok_mod: 0x0369A1, tok_punc: 0x52525B, tok_heading: 0xBE123C, tok_key: 0x0369A1
     }
 }
 

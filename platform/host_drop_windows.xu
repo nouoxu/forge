@@ -171,7 +171,7 @@ fn win_drop_wndproc(hwnd c_ptr, msg u32, wp u64, lp i64) i64 {
                         ffi.free(rc)
                         sc := hdw_dpi_scale(hwnd)
                         pol := platform_win_ctrl_policy()
-                        h_lim := int(44.0 * sc + 0.5)
+                        h_lim := int(46.0 * sc + 0.5)
                         r_lim := int(f64(win_ctrl_nchittest_right(&pol)) * sc + 0.5)
                         if ly >= 0 && ly < h_lim && lx >= 0 && lx < r_lim {
                             << 1

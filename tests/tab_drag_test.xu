@@ -260,7 +260,7 @@ fn main() {
     // 10) Compact 2-row 4-button window control system-level optional omission & pin toggle
     $wc_app := fapp.app_new(1280, 800, fcore.config_default(), ".")
     wc_app.win_ctrl_policy = plat.win_ctrl_policy_default()
-    s.check(plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50 && !wc_app.window_pinned, "default 2x2 4-button policy sets left inset to 50 and starts unpinned")
+    s.check(plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 51 && !wc_app.window_pinned, "default 2x2 4-button policy sets left inset to 51 and starts unpinned")
     s.check(
         plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 14, 14) == plat.WIN_BTN_CLOSE &&
         plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 30, 14) == plat.WIN_BTN_MAX &&
@@ -296,7 +296,7 @@ fn main() {
     wc_app.request_toggle_max = false
     wc_app.request_toggle_pin = false
     wc_app.wc_touch.set_input_mode(2)
-    s.check(plat.win_ctrl_slots(&wc_app.win_ctrl_policy).len == 4 && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50, "close-only policy still renders 4 fixed slots and keeps left inset 50")
+    s.check(plat.win_ctrl_slots(&wc_app.win_ctrl_policy).len == 4 && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 51, "close-only policy still renders 4 fixed slots and keeps left inset 51")
     // Open popover, then tap disabled TR/BL/BR slots -> none fire
     _ := wc_app.handle_pointer_down(14, 14, 0, $&fonts)
     wc_app.handle_pointer_up_at(14, 14, $&fonts)
@@ -309,7 +309,7 @@ fn main() {
 
     wc_app.win_ctrl_policy = plat.WindowControlPolicy{show_min: false, show_max: true, show_pin: true}
     pslots := plat.win_ctrl_slots(&wc_app.win_ctrl_policy)
-    s.check(pslots.len == 4 && pslots[0] == plat.WIN_BTN_CLOSE && pslots[1] == plat.WIN_BTN_MAX && pslots[2] == plat.WIN_BTN_MIN && pslots[3] == plat.WIN_BTN_PIN && !plat.win_ctrl_slot_enabled(&wc_app.win_ctrl_policy, plat.WIN_BTN_MIN) && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50, "disabling min keeps fixed 4 corners with BL min disabled")
+    s.check(pslots.len == 4 && pslots[0] == plat.WIN_BTN_CLOSE && pslots[1] == plat.WIN_BTN_MAX && pslots[2] == plat.WIN_BTN_MIN && pslots[3] == plat.WIN_BTN_PIN && !plat.win_ctrl_slot_enabled(&wc_app.win_ctrl_policy, plat.WIN_BTN_MIN) && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 51, "disabling min keeps fixed 4 corners with BL min disabled")
     s.check(wc_app.handle_pointer_down(30, 14, 0, $&fonts) && wc_app.request_toggle_max, "TR max stays enabled when min is disabled (mouse mode)")
     s.check(wc_app.hover_cursor_shape(14, 30) == fcore.CUR_ARROW && plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 14, 30) == -1, "BL min slot is disabled and non-interactive")
     s.check(wc_app.handle_pointer_down(30, 30, 0, $&fonts) && wc_app.window_pinned && wc_app.request_toggle_pin, "BR pin stays enabled at fixed corner when min is disabled (mouse mode)")
