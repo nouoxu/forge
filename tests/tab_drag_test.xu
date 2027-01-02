@@ -276,7 +276,12 @@ fn main() {
     wc_app.hover_y = 30
     wc_app.render($&raster, $&fonts)
     h_hov_unpin := hash_rect($&raster, 0, 0, 44, 44)
-    s.check(wc_app.handle_pointer_down(30, 30, 0, $&fonts) && wc_app.window_pinned && wc_app.request_toggle_pin, "clicking bottom-right Pin button toggles window_pinned and queues native always-on-top")
+    // Teleport tap (no 120ms hover dwell): opens touch popover instead of firing Pin immediately!
+    s.check(wc_app.handle_pointer_down(30, 30, 0, $&fonts) && !wc_app.window_pinned && wc_app.wc_touch.is_popover_open(), "teleport tap opens Forge touch popover without triggering directly")
+    wc_app.handle_pointer_up_at(30, 30, $&fonts)
+    s.check(wc_app.wc_touch.is_popover_open(), "short tap keeps Forge touch popover open")
+    // Second tap on Pin (BR 48x48 tile inside popover) toggles window_pinned and closes
+    s.check(wc_app.handle_pointer_down(84, 84, 0, $&fonts) && wc_app.window_pinned && wc_app.request_toggle_pin && !wc_app.wc_touch.is_popover_open(), "second tap on Pin tile toggles window_pinned and closes popover")
     wc_app.render($&raster, $&fonts)
     h_hov_pin := hash_rect($&raster, 0, 0, 44, 44)
     wc_app.hover_x = -1
@@ -290,18 +295,24 @@ fn main() {
     wc_app.request_minimize = false
     wc_app.request_toggle_max = false
     wc_app.request_toggle_pin = false
+    wc_app.wc_touch.set_input_mode(2)
     s.check(plat.win_ctrl_slots(&wc_app.win_ctrl_policy).len == 4 && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50, "close-only policy still renders 4 fixed slots and keeps left inset 50")
-    _ := wc_app.handle_pointer_down(30, 14, 0, $&fonts)
-    _ := wc_app.handle_pointer_down(14, 30, 0, $&fonts)
-    _ := wc_app.handle_pointer_down(30, 30, 0, $&fonts)
-    s.check(!wc_app.request_toggle_max && !wc_app.request_minimize && !wc_app.window_pinned && wc_app.hover_cursor_shape(30, 14) == fcore.CUR_ARROW && wc_app.hover_cursor_shape(14, 30) == fcore.CUR_ARROW && wc_app.hover_cursor_shape(30, 30) == fcore.CUR_ARROW && wc_app.hover_cursor_shape(14, 14) == fcore.CUR_POINTER && plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 14, 14) == plat.WIN_BTN_CLOSE, "disabled optional slots stay grayed non-interactive while TL close stays enabled")
+    // Open popover, then tap disabled TR/BL/BR slots -> none fire
+    _ := wc_app.handle_pointer_down(14, 14, 0, $&fonts)
+    wc_app.handle_pointer_up_at(14, 14, $&fonts)
+    _ := wc_app.handle_pointer_down(84, 30, 0, $&fonts)
+    _ := wc_app.handle_pointer_down(30, 84, 0, $&fonts)
+    _ := wc_app.handle_pointer_down(84, 84, 0, $&fonts)
+    s.check(wc_app.wc_touch.is_popover_open() && !wc_app.request_toggle_max && !wc_app.request_minimize && !wc_app.window_pinned && wc_app.hover_cursor_shape(30, 14) == fcore.CUR_ARROW && wc_app.hover_cursor_shape(14, 30) == fcore.CUR_ARROW && wc_app.hover_cursor_shape(30, 30) == fcore.CUR_ARROW && wc_app.hover_cursor_shape(14, 14) == fcore.CUR_POINTER && plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 14, 14) == plat.WIN_BTN_CLOSE, "disabled optional slots stay grayed non-interactive while TL close stays enabled")
+    _ := wc_app.wc_touch.dismiss()
+    wc_app.wc_touch.set_input_mode(1)
 
     wc_app.win_ctrl_policy = plat.WindowControlPolicy{show_min: false, show_max: true, show_pin: true}
     pslots := plat.win_ctrl_slots(&wc_app.win_ctrl_policy)
     s.check(pslots.len == 4 && pslots[0] == plat.WIN_BTN_CLOSE && pslots[1] == plat.WIN_BTN_MAX && pslots[2] == plat.WIN_BTN_MIN && pslots[3] == plat.WIN_BTN_PIN && !plat.win_ctrl_slot_enabled(&wc_app.win_ctrl_policy, plat.WIN_BTN_MIN) && plat.win_ctrl_left_inset(&wc_app.win_ctrl_policy) == 50, "disabling min keeps fixed 4 corners with BL min disabled")
-    s.check(wc_app.handle_pointer_down(30, 14, 0, $&fonts) && wc_app.request_toggle_max, "TR max stays enabled when min is disabled")
+    s.check(wc_app.handle_pointer_down(30, 14, 0, $&fonts) && wc_app.request_toggle_max, "TR max stays enabled when min is disabled (mouse mode)")
     s.check(wc_app.hover_cursor_shape(14, 30) == fcore.CUR_ARROW && plat.win_ctrl_hit_btn(&wc_app.win_ctrl_policy, 0, 0, 14, 30) == -1, "BL min slot is disabled and non-interactive")
-    s.check(wc_app.handle_pointer_down(30, 30, 0, $&fonts) && wc_app.window_pinned && wc_app.request_toggle_pin, "BR pin stays enabled at fixed corner when min is disabled")
+    s.check(wc_app.handle_pointer_down(30, 30, 0, $&fonts) && wc_app.window_pinned && wc_app.request_toggle_pin, "BR pin stays enabled at fixed corner when min is disabled (mouse mode)")
 
     // 11) Modals use top-left compact 22x22 Close box (never top-right)
     wc_app.palette_open = true

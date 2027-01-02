@@ -296,11 +296,16 @@ fn main() {
     s.check(plat.platform_has_left_controls(), "unified top-left window controls enabled on all platforms")
     s.check(!app.is_titlebar_drag_region(8, 8, $&fonts), "window control excluded from drag")
     _ := app.handle_pointer_down(8, 8, 0, $&fonts)
-    s.check(app.confirm_mode == 2 && !app.request_exit, "red close button prompts when dirty tabs exist")
+    s.check(app.confirm_mode == 0 && !app.request_exit && app.wc_touch.is_popover_open(), "teleport tap on red close opens touch popover instead of closing")
+    app.handle_pointer_up_at(8, 8, $&fonts)
+    _ := app.handle_pointer_down(30, 30, 0, $&fonts)
+    s.check(app.confirm_mode == 2 && !app.request_exit && !app.wc_touch.is_popover_open(), "second tap on Close tile prompts when dirty tabs exist")
     app.confirm_cancel_action()
+    app.wc_touch.set_input_mode(1)
     _ := app.handle_pointer_down(8, 24, 0, $&fonts)
     _ := app.handle_pointer_down(24, 8, 0, $&fonts)
-    s.check(app.request_minimize && app.request_toggle_max, "window controls set minimize/toggle_max")
+    s.check(app.request_minimize && app.request_toggle_max, "window controls set minimize/toggle_max (mouse mode)")
+    app.wc_touch.set_input_mode(0)
     app.request_exit = false
     app.request_minimize = false
     app.request_toggle_max = false

@@ -9,6 +9,7 @@ fsrch #forge/search
 ftools #forge/tools
 frend #forge/render
 fedit #forge/editor
+#ui/widgets
 
 pub struct SidebarNode {
     pub path string
@@ -127,6 +128,7 @@ pub struct ForgeApp {
     pub request_toggle_pin bool
     pub request_window_drag bool
     pub win_ctrl_policy plat.WindowControlPolicy
+    pub wc_touch widgets.WindowControlTouchState
     pub window_maximized bool
     pub window_pinned bool
     pub window_focused bool
@@ -272,6 +274,7 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         request_toggle_pin: false,
         request_window_drag: false,
         win_ctrl_policy: plat.platform_win_ctrl_policy(),
+        wc_touch: widgets.window_control_touch_state_new(widgets.WIN_INPUT_AUTO),
         window_maximized: false,
         window_pinned: false,
         window_focused: true,
@@ -281,6 +284,7 @@ pub fn app_new(w int, h int, cfg fcore.ForgeConfig, root_dir string) ForgeApp {
         ipc_clip: ""
     }
     app.reload_skins()
+    app.wc_touch.set_input_mode(widgets.parse_window_input_mode(&app.cfg.input_mode))
     app.refresh_effective_theme()
     app.refresh_sidebar()
     << app

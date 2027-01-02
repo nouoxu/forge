@@ -342,6 +342,7 @@ pub fn (a $&ForgeApp) render(raster $&plat.SwRaster, fonts $&frend.FontContext) 
     if a.font_picker.open { render_font_picker_modal(raster, fonts, a) }
     if a.save_as_open { render_save_as_modal(raster, fonts, a) }
     if a.confirm_mode != 0 { render_confirm_close_modal(raster, fonts, a) }
+    render_window_controls_popover(raster, a)
     if a.about_modal_mode > 0 { render_about_modal(raster, fonts, a) }
     if a.ctx_menu.open { render_context_menu(raster, fonts, a) }
     render_forge_tab_drag_overlay(raster, fonts, a)

@@ -168,21 +168,55 @@ fn render_window_controls(raster $&plat.SwRaster, fonts $&frend.FontContext, a &
     }
 }
 
+pub fn render_window_controls_popover(raster $&plat.SwRaster, a &ForgeApp) {
+    if !a.wc_touch.is_popover_open() { << }
+    base := raster.pix_ptr()
+    if (base as usize) == usize(0) { << }
+    $px := 0
+    $py := 0
+    $pw := 0
+    $ph := 0
+    a.wc_touch.popover_bounds($&px, $&py, $&pw, $&ph)
+    th := &a.theme
+    wp := widgets.WindowControlPolicy{show_min: a.win_ctrl_policy.show_min, show_max: a.win_ctrl_policy.show_max, show_pin: a.win_ctrl_policy.show_pin}
+    raster.mark_dirty_rows(raster.px_y(fcore.max_i(0, py - 4)), raster.px_y(py + ph + 6))
+    if !raster.is_scaled() {
+        widgets.paint_window_controls_popover_argb_ptr(base, raster.width, raster.height, raster.width, 1, px, py, th.is_dark, a.hover_x, a.hover_y, &wp, a.window_pinned, a.window_maximized, a.wc_touch.active_btn)
+    } else if is_exact_2x(raster) {
+        widgets.paint_window_controls_popover_argb_ptr(base, raster.width, raster.height, raster.width, 2, px, py, th.is_dark, a.hover_x, a.hover_y, &wp, a.window_pinned, a.window_maximized, a.wc_touch.active_btn)
+    } else {
+        sc := fcore.sel_i(raster.eff_scale() <= 1.5, 2, 3)
+        pad := 4
+        tw := pw + pad * 2
+        th_h := ph + pad * 2
+        $tmp := tile_seed_bg(raster, px - pad, py - pad, tw, th_h, sc)
+        unsafe {
+            tbase := ($&tmp[0]) as *raw u32
+            widgets.paint_window_controls_popover_argb_ptr(tbase, tw * sc, th_h * sc, tw * sc, sc, pad, pad, th.is_dark, a.hover_x - (px - pad), a.hover_y - (py - pad), &wp, a.window_pinned, a.window_maximized, a.wc_touch.active_btn)
+        }
+        tile_downsample_into(raster, &tmp, tw * sc, th_h * sc, px - pad, py - pad, tw, th_h)
+    }
+}
+
 pub fn draw_modal_close_box(raster $&plat.SwRaster, th &fcore.EditorTheme, bx int, by int, tl_r int, hov bool) {
+    draw_modal_close_box_ex(raster, th, bx, by, tl_r, hov, false)
+}
+
+pub fn draw_modal_close_box_ex(raster $&plat.SwRaster, th &fcore.EditorTheme, bx int, by int, tl_r int, hov bool, touch_mode bool) {
     _ := tl_r
     base := raster.pix_ptr()
     if (base as usize) == usize(0) { << }
     raster.mark_dirty_rows(raster.px_y(by), raster.px_y(by + 22))
     if !raster.is_scaled() {
-        widgets.paint_modal_close_argb_ptr(base, raster.width, raster.height, raster.width, 1, bx, by, th.is_dark, hov)
+        widgets.paint_modal_close_touch_argb_ptr(base, raster.width, raster.height, raster.width, 1, bx, by, th.is_dark, hov, touch_mode)
     } else if is_exact_2x(raster) {
-        widgets.paint_modal_close_argb_ptr(base, raster.width, raster.height, raster.width, 2, bx, by, th.is_dark, hov)
+        widgets.paint_modal_close_touch_argb_ptr(base, raster.width, raster.height, raster.width, 2, bx, by, th.is_dark, hov, touch_mode)
     } else {
         sc := fcore.sel_i(raster.eff_scale() <= 1.5, 2, 3)
         $tmp := tile_seed_bg(raster, bx, by, 22, 22, sc)
         unsafe {
             tbase := ($&tmp[0]) as *raw u32
-            widgets.paint_modal_close_argb_ptr(tbase, 22 * sc, 22 * sc, 22 * sc, sc, 0, 0, th.is_dark, hov)
+            widgets.paint_modal_close_touch_argb_ptr(tbase, 22 * sc, 22 * sc, 22 * sc, sc, 0, 0, th.is_dark, hov, touch_mode)
         }
         tile_downsample_into(raster, &tmp, 22 * sc, 22 * sc, bx, by, 22, 22)
     }

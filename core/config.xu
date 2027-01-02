@@ -54,6 +54,7 @@ pub struct ForgeConfig {
     pub update_mirror string
     pub auto_check_updates bool
     pub locale_tag string
+    pub input_mode string
     pub custom_bg int
     pub custom_fg int
     pub custom_cursor int
@@ -122,6 +123,7 @@ pub fn config_default() ForgeConfig {
         update_mirror: "",
         auto_check_updates: false,
         locale_tag: "zh-CN",
+        input_mode: "auto",
         custom_bg: -1,
         custom_fg: -1,
         custom_cursor: -1,

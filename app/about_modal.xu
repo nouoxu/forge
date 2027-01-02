@@ -4,6 +4,7 @@ fcore #forge/core
 fi18n #forge/i18n
 plat #forge/platform
 frend #forge/render
+#ui/widgets
 
 pub const SUPPORT_EMAIL = "nouoxu@gmail.com"
 pub const SPONSOR_KOFI_URL = "https://ko-fi.com/ripetap"
@@ -85,7 +86,7 @@ pub fn render_about_modal(raster $&plat.SwRaster, fonts $&frend.FontContext, a &
     // 44px Header with single top-left 22x22 close box
     raster.fill_rect(rx + 1, ry + ABOUT_HDR_H - 1, rw - 2, 1, bdr)
     cl_hov := fcore.rect_contains(rx + 11, ry + 11, 22, 22, a.hover_x, a.hover_y)
-    draw_modal_close_box(raster, th, rx + 11, ry + 11, 5, cl_hov)
+    draw_modal_close_box_ex(raster, th, rx + 11, ry + 11, 5, cl_hov, a.wc_touch.is_touch_mode())
     htitle := ab_lbl(a, "关于 天工 · Forge", "About Forge")
     _ := fonts.draw_ui_text_cy(raster, rx + 44, ry, ABOUT_HDR_H, 13.5, th.fg_rgb, 255, true, &htitle, rx + 40, ry, rx + rw - 16, ry + ABOUT_HDR_H)
 
@@ -234,7 +235,7 @@ pub fn handle_about_click(a $&ForgeApp, mx int, my int) bool {
     $rw := 0
     $rh := 0
     about_rect(a, $&rx, $&ry, $&rw, $&rh)
-    if !fcore.rect_contains(rx, ry, rw, rh, mx, my) || fcore.rect_contains(rx + 11, ry + 11, 22, 22, mx, my) {
+    if !fcore.rect_contains(rx, ry, rw, rh, mx, my) || widgets.modal_close_hit_ex(rx + 11, ry + 11, mx, my, a.wc_touch.is_touch_mode()) {
         a.close_about_modal()
         << true
     }
