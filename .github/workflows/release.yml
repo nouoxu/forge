@@ -199,6 +199,10 @@ jobs:
           fi
           echo "XU_ASSETS_DIR=$ASSETS_DIR" >> "$GITHUB_ENV"
 
+      - name: Install rpmbuild [Linux]
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
       - name: Build native Forge binary
         run: |
           mkdir -p build
@@ -232,6 +236,9 @@ jobs:
             windows-*)
               python3 scripts/package.py --target "${{ matrix.target }}" --bin "build/forge${{ matrix.ext }}" --out-dir dist/staged --archive --windows-installer
               ;;
+            linux-*)
+              python3 scripts/package.py --target "${{ matrix.target }}" --bin "build/forge${{ matrix.ext }}" --out-dir dist/staged --archive --linux-installer --deb --rpm
+              ;;
             *)
               python3 scripts/package.py --target "${{ matrix.target }}" --bin "build/forge${{ matrix.ext }}" --out-dir dist/staged --archive
               ;;
@@ -259,6 +266,26 @@ jobs:
           test ! -d "$INST_POSIX"
           echo "PASS: verified $VERIFY_EXE_WIN silent install and uninstall"
 
+      - name: Verify Linux native installer, .deb & .rpm [Linux]
+        if: runner.os == 'Linux'
+        run: |
+          DEB="$(ls dist/staged/forge_*_*.deb | head -n 1)"
+          RPM="$(ls dist/staged/forge-*.rpm | head -n 1)"
+          SETUP="$(ls dist/staged/Forge-*-${{ matrix.target }}-setup | head -n 1)"
+          dpkg-deb --info "$DEB"
+          dpkg-deb --contents "$DEB" | grep -F "/usr/lib/forge/forge" >/dev/null
+          rpm -qip "$RPM"
+          rpm -qlp "$RPM" | grep -F "/usr/lib/forge/forge" >/dev/null
+          sudo dpkg -i "$DEB"
+          /usr/bin/forge --version
+          sudo dpkg -r forge
+          INST="$RUNNER_TEMP/forge-linux-inst"
+          rm -rf "$INST"
+          XU_SETUP_SKIP_ASSETS=1 "$SETUP" --yes --prefix "$INST" --no-modify-path --no-shortcuts
+          test -f "$INST/forge" && "$INST/forge" --version
+          "$SETUP" --uninstall --yes --prefix "$INST" --no-modify-path --no-shortcuts
+          test ! -d "$INST"
+
       - name: Upload staged native archive
         uses: actions/upload-artifact@v4
         with:
@@ -268,7 +295,10 @@ jobs:
             dist/staged/*.zip
             dist/staged/*.dmg
             dist/staged/*.pkg
+            dist/staged/*.deb
+            dist/staged/*.rpm
             dist/staged/*.exe
+            dist/staged/*-setup
           if-no-files-found: error
 
   build-cross:
@@ -301,6 +331,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install rpmbuild
+        if: startsWith(matrix.target, 'linux-')
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
       - name: Cache Xu SDK
         uses: actions/cache@v4
         with:
@@ -331,13 +365,23 @@ jobs:
               assert magic == b"XEX\x00", f"{target}: expected XEX header, got {magic!r}"
           print(f"PASS: verified {target} binary ({path.stat().st_size} bytes, header={magic!r})")
           PY
-          python3 scripts/package.py --target "$t" --bin "$out" --out-dir dist/staged --archive
+          if [[ "$t" == linux-* ]]; then
+            python3 scripts/package.py --target "$t" --bin "$out" --out-dir dist/staged --archive --linux-installer --deb --rpm
+            dpkg-deb --info dist/staged/forge_*_*.deb
+            rpm -qip dist/staged/forge-*.rpm
+          else
+            python3 scripts/package.py --target "$t" --bin "$out" --out-dir dist/staged --archive
+          fi
 
       - name: Upload staged cross-target archive
         uses: actions/upload-artifact@v4
         with:
           name: forge-release-staged-${{ matrix.target }}
-          path: dist/staged/*.tar.gz
+          path: |
+            dist/staged/*.tar.gz
+            dist/staged/*.deb
+            dist/staged/*.rpm
+            dist/staged/*-setup
           if-no-files-found: error
 
   assemble-release:

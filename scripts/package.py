@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -172,6 +174,28 @@ def macos_pkg_name(version: str, target: str) -> str:
 
 def windows_installer_name(version: str, target: str) -> str:
     return f"Forge-{version}-{target}-setup.exe"
+
+
+LINUX_ARCH_MAP = {
+    "linux-x64": ("amd64", "x86_64"),
+    "linux-arm64": ("arm64", "aarch64"),
+    "linux-riscv64": ("riscv64", "riscv64"),
+    "linux-loongarch64": ("loong64", "loongarch64"),
+}
+
+
+def linux_installer_name(version: str, target: str) -> str:
+    return f"Forge-{version}-{target}-setup"
+
+
+def linux_deb_name(version: str, target: str) -> str:
+    deb_arch, _ = LINUX_ARCH_MAP[target]
+    return f"forge_{version}_{deb_arch}.deb"
+
+
+def linux_rpm_name(version: str, target: str) -> str:
+    _, rpm_arch = LINUX_ARCH_MAP[target]
+    return f"forge-{version}-1.{rpm_arch}.rpm"
 
 
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
@@ -728,6 +752,257 @@ echo "Installed Forge to $APP_DIR (launcher: $APPS_DIR/forge.desktop)"
     return stage
 
 
+def _write_ar_archive(out_path: Path, members: list[tuple[str, bytes]]) -> None:
+    chunks = [b"!<arch>\n"]
+    for name, data in members:
+        header = f"{name:<16}{0:<12}{0:<6}{0:<6}{0o100644:<8o}{len(data):<10}`\n".encode("ascii")
+        chunks.append(header)
+        chunks.append(data)
+        if len(data) % 2 == 1:
+            chunks.append(b"\n")
+    out_path.write_bytes(b"".join(chunks))
+
+
+def _tar_gz_root_dir(src_dir: Path, skip_top: set[str] | None = None) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.GNU_FORMAT) as tf:
+        for p in sorted(src_dir.rglob("*")):
+            rel = p.relative_to(src_dir)
+            if skip_top and rel.parts[0] in skip_top:
+                continue
+            arc = "./" + rel.as_posix()
+            st = p.lstat()
+            ti = tarfile.TarInfo(name=arc)
+            ti.uid = 0
+            ti.gid = 0
+            ti.uname = "root"
+            ti.gname = "root"
+            ti.mtime = 0
+            if p.is_symlink():
+                ti.type = tarfile.SYMTYPE
+                ti.linkname = os.readlink(p)
+                ti.mode = 0o777
+                tf.addfile(ti)
+            elif p.is_dir():
+                ti.type = tarfile.DIRTYPE
+                ti.mode = 0o755
+                tf.addfile(ti)
+            elif p.is_file():
+                data = p.read_bytes()
+                ti.type = tarfile.REGTYPE
+                ti.size = len(data)
+                ti.mode = 0o755 if (st.st_mode & 0o111) else 0o644
+                tf.addfile(ti, io.BytesIO(data))
+    out = io.BytesIO()
+    with gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0) as gz:
+        gz.write(buf.getvalue())
+    return out.getvalue()
+
+
+def _populate_linux_fhs(stage_dir: Path, pkg_root: Path) -> None:
+    if pkg_root.exists():
+        shutil.rmtree(pkg_root)
+    lib_dir = pkg_root / "usr/lib/forge"
+    usr_bin = pkg_root / "usr/bin"
+    apps_dir = pkg_root / "usr/share/applications"
+    icon_svg_dir = pkg_root / "usr/share/icons/hicolor/scalable/apps"
+    icon_png_dir = pkg_root / "usr/share/icons/hicolor/256x256/apps"
+    doc_dir = pkg_root / "usr/share/doc/forge"
+    for d in (lib_dir, usr_bin, apps_dir, icon_svg_dir, icon_png_dir, doc_dir):
+        d.mkdir(parents=True, exist_ok=True)
+    dst_bin = lib_dir / "forge"
+    shutil.copy2(stage_dir / "forge", dst_bin)
+    dst_bin.chmod(0o755)
+    (usr_bin / "forge").symlink_to("../lib/forge/forge")
+    if (stage_dir / "assets").is_dir():
+        shutil.copytree(stage_dir / "assets", lib_dir / "assets")
+    if (stage_dir / "skins").is_dir():
+        shutil.copytree(stage_dir / "skins", lib_dir / "skins")
+    if (stage_dir / "config.xun").is_file():
+        shutil.copy2(stage_dir / "config.xun", lib_dir / "config.xun")
+    svg = ROOT / "site/assets/forge_mark.svg"
+    if svg.is_file():
+        shutil.copy2(svg, icon_svg_dir / "org.xulang.forge.svg")
+    png = ROOT / "assets/logo.png"
+    if png.is_file():
+        shutil.copy2(png, icon_png_dir / "org.xulang.forge.png")
+    desktop = (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Forge\n"
+        "GenericName=Code Editor\n"
+        "Comment=Standalone Pure-Xu Code & Text Editor\n"
+        "Exec=/usr/bin/forge %F\n"
+        "Icon=org.xulang.forge\n"
+        "Terminal=false\n"
+        "Categories=Development;TextEditor;Utility;\n"
+    )
+    (apps_dir / "org.xulang.forge.desktop").write_text(desktop, encoding="utf-8")
+    for doc in ("LICENSE", "README.md", "README.zh-CN.md", "REFERENCES.md"):
+        p = ROOT / doc
+        if p.is_file():
+            shutil.copy2(p, doc_dir / doc)
+
+
+def build_linux_installer(out_dir: Path, target: str, version: str, stage_dir: Path, make_archive: bool) -> Path:
+    xu_bin = find_xu_compiler()
+    env = xu_build_env()
+    setup_bin = (out_dir / linux_installer_name(version, target)).resolve()
+    with tempfile.TemporaryDirectory(prefix="forge-linux-setup-") as tmp:
+        payload_dir = Path(tmp) / "payload"
+        shutil.copytree(
+            stage_dir,
+            payload_dir,
+            ignore=shutil.ignore_patterns(
+                "install-desktop.sh",
+                "forge.desktop",
+                "install-windows.ps1",
+                "uninstall-windows.ps1",
+            ),
+        )
+        subprocess.run(
+            [
+                xu_bin, "setup", "pack", str((ROOT / "setup.xun").resolve()),
+                "--version", version,
+                "--target", target,
+                "--format", "bin",
+                "--source", str(payload_dir.resolve()),
+                "--icon", str((ROOT / "assets/logo.png").resolve()),
+                "--license", str((ROOT / "LICENSE").resolve()),
+                "--path-dir", "",
+                "--bin", "forge",
+                "-o", str(setup_bin),
+            ],
+            cwd=ROOT,
+            env=env,
+            check=True,
+        )
+    setup_bin.chmod(0o755)
+    res = subprocess.run(
+        [xu_bin, "setup", "inspect", str(setup_bin), "--verify", "--json"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        raise SystemExit(
+            f"xu setup inspect --verify failed (rc={res.returncode}) for {setup_bin}:\n"
+            f"{res.stdout}\n{res.stderr}"
+        )
+    stdout = res.stdout.strip()
+    if stdout.startswith("{"):
+        info = json.loads(stdout)
+        verify_msg = str(info.get("verify", ""))
+        if not verify_msg.startswith("OK"):
+            raise SystemExit(f"xu setup inspect verification failed for {setup_bin}: {verify_msg!r}")
+    if make_archive:
+        write_sha256_entry(out_dir / "SHA256SUMS.txt", setup_bin)
+    print(f"PASS: Created Linux installer {setup_bin.name}")
+    return setup_bin
+
+
+def build_deb(out_dir: Path, target: str, version: str, stage_dir: Path, make_archive: bool) -> Path:
+    deb_arch, _ = LINUX_ARCH_MAP[target]
+    deb_path = out_dir / linux_deb_name(version, target)
+    with tempfile.TemporaryDirectory(prefix="forge-deb-") as tmp:
+        pkg_root = Path(tmp) / "pkg"
+        _populate_linux_fhs(stage_dir, pkg_root)
+        total_bytes = sum(p.stat().st_size for p in pkg_root.rglob("*") if p.is_file() and not p.is_symlink())
+        installed_kb = max(1, (total_bytes + 1023) // 1024)
+        debian_dir = pkg_root / "DEBIAN"
+        debian_dir.mkdir(parents=True, exist_ok=True)
+        control = (
+            "Package: forge\n"
+            f"Version: {version}\n"
+            "Section: editors\n"
+            "Priority: optional\n"
+            f"Architecture: {deb_arch}\n"
+            f"Installed-Size: {installed_kb}\n"
+            "Recommends: xu-assets\n"
+            "Maintainer: Xu Language Project <nouoxu@gmail.com>\n"
+            "Homepage: https://forge.xulang.org\n"
+            "Description: Standalone Pure-Xu Code & Text Editor\n"
+            " Fast, standalone native code and text editor built in pure Xu\n"
+            " with multi-tab editing, syntax highlighting, and customizable skins.\n"
+        )
+        (debian_dir / "control").write_text(control, encoding="utf-8")
+        if shutil.which("dpkg-deb"):
+            subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(pkg_root), str(deb_path)], check=True)
+        else:
+            ctrl_tgz = _tar_gz_root_dir(debian_dir)
+            data_tgz = _tar_gz_root_dir(pkg_root, skip_top={"DEBIAN"})
+            _write_ar_archive(
+                deb_path,
+                [
+                    ("debian-binary", b"2.0\n"),
+                    ("control.tar.gz", ctrl_tgz),
+                    ("data.tar.gz", data_tgz),
+                ],
+            )
+    if make_archive:
+        write_sha256_entry(out_dir / "SHA256SUMS.txt", deb_path)
+    print(f"PASS: Created Debian package {deb_path.name}")
+    return deb_path
+
+
+def build_rpm(out_dir: Path, target: str, version: str, stage_dir: Path, make_archive: bool) -> Path:
+    if not shutil.which("rpmbuild"):
+        raise SystemExit("rpmbuild not found; install rpm package first")
+    _, rpm_arch = LINUX_ARCH_MAP[target]
+    rpm_path = out_dir / linux_rpm_name(version, target)
+    with tempfile.TemporaryDirectory(prefix="forge-rpm-") as tmp:
+        topdir = Path(tmp) / "rpmbuild"
+        for sub in ("BUILD", "BUILDROOT", "RPMS", "SOURCES", "SPECS", "SRPMS"):
+            (topdir / sub).mkdir(parents=True, exist_ok=True)
+        pkg_root = topdir / "SOURCES/root"
+        _populate_linux_fhs(stage_dir, pkg_root)
+        file_lines = [
+            "/" + p.relative_to(pkg_root).as_posix()
+            for p in sorted(pkg_root.rglob("*"))
+            if p.is_file() or p.is_symlink()
+        ]
+        spec_lines = [
+            "%global debug_package %{nil}",
+            "%define __os_install_post %{nil}",
+            "%define _binaries_in_noarch_packages_terminate_build 0",
+            "AutoReqProv: no",
+            "Name: forge",
+            f"Version: {version}",
+            "Release: 1",
+            "Summary: Standalone Pure-Xu Code & Text Editor",
+            "License: MIT",
+            "URL: https://forge.xulang.org",
+            "Recommends: xu-assets",
+            "",
+            "%description",
+            "Fast, standalone native code and text editor built in pure Xu",
+            "with multi-tab editing, syntax highlighting, and customizable skins.",
+            "",
+            "%install",
+            f"cp -a {pkg_root}/. %{{buildroot}}/",
+            "",
+            "%files",
+            "%dir /usr/lib/forge",
+            "%dir /usr/share/doc/forge",
+            *file_lines,
+        ]
+        spec_path = topdir / "SPECS/forge.spec"
+        spec_path.write_text("\n".join(spec_lines) + "\n", encoding="utf-8")
+        subprocess.run(
+            ["rpmbuild", "--define", f"_topdir {topdir}", "--target", f"{rpm_arch}-linux", "-bb", str(spec_path)],
+            check=True,
+        )
+        built = sorted((topdir / "RPMS").rglob("*.rpm"))
+        if not built:
+            raise SystemExit("rpmbuild produced no .rpm output")
+        shutil.copy2(built[0], rpm_path)
+    if make_archive:
+        write_sha256_entry(out_dir / "SHA256SUMS.txt", rpm_path)
+    print(f"PASS: Created RPM package {rpm_path.name}")
+    return rpm_path
+
+
 def assemble_release(
     staged_dir: Path,
     out_dir: Path,
@@ -753,7 +1028,7 @@ def assemble_release(
     for p in sorted(staged_dir.rglob("*")):
         if not p.is_file() or p.is_symlink():
             continue
-        if p.name.endswith((".tar.gz", ".zip", ".dmg", ".pkg", "-setup.exe")):
+        if p.name.endswith((".tar.gz", ".zip", ".dmg", ".pkg", ".deb", ".rpm", "-setup.exe", "-setup")):
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", p.name):
                 raise SystemExit(f"Unsafe archive name: {p.name!r}")
             if p.stat().st_size <= 0:
@@ -767,12 +1042,14 @@ def assemble_release(
         expected_archives.append((TARGET_LABELS[t], archive_name_for_target(version, t)))
         if t.startswith("macos-"):
             expected_archives.append((f"{TARGET_LABELS[t]} App Bundle", macos_app_archive_name(version, t)))
-            if macos_dmg_name(version, t) in discovered:
-                expected_archives.append((f"{TARGET_LABELS[t]} Disk Image", macos_dmg_name(version, t)))
-            if macos_pkg_name(version, t) in discovered:
-                expected_archives.append((f"{TARGET_LABELS[t]} Installer Package", macos_pkg_name(version, t)))
+            expected_archives.append((f"{TARGET_LABELS[t]} Disk Image", macos_dmg_name(version, t)))
+            expected_archives.append((f"{TARGET_LABELS[t]} Installer Package", macos_pkg_name(version, t)))
         elif t.startswith("windows-"):
             expected_archives.append((f"{TARGET_LABELS[t]} Installer", windows_installer_name(version, t)))
+        elif t.startswith("linux-"):
+            expected_archives.append((f"{TARGET_LABELS[t]} Setup Installer", linux_installer_name(version, t)))
+            expected_archives.append((f"{TARGET_LABELS[t]} Debian Package", linux_deb_name(version, t)))
+            expected_archives.append((f"{TARGET_LABELS[t]} RPM Package", linux_rpm_name(version, t)))
 
     missing = [name for _, name in expected_archives if name not in discovered]
     if missing:
@@ -852,6 +1129,10 @@ def main() -> int:
     parser.add_argument("--out-dir", type=Path, default=ROOT / "build" / "dist", help="Output distribution directory")
     parser.add_argument("--macos-app", action="store_true", help="Build Forge.app, .dmg, .pkg, and -app.tar.gz")
     parser.add_argument("--windows-installer", action="store_true", help="Build Windows XUPACK02 setup.exe installer via xu setup pack")
+    parser.add_argument("--linux-installer", action="store_true", help="Build single-file Linux XUPACK02 setup installer via xu setup pack")
+    parser.add_argument("--deb", action="store_true", help="Build Linux Debian (.deb) package")
+    parser.add_argument("--rpm", action="store_true", help="Build Linux RPM (.rpm) package")
+    parser.add_argument("--linux-packages", action="store_true", help="Build Linux setup installer, .deb, and .rpm")
     parser.add_argument("--stub", type=Path, default=None, help="Optional explicit xu-setup stub path for --windows-installer")
     parser.add_argument("--keep-app", type=Path, default=None, help="Optional local path to preserve Forge.app copy")
     parser.add_argument("--archive", action="store_true", help="Create .tar.gz/.zip archive and SHA256SUMS.txt")
@@ -917,6 +1198,18 @@ def main() -> int:
             args.archive,
             stub_path=args.stub.resolve() if args.stub else None,
         )
+    linux_installer = args.linux_installer or args.linux_packages
+    deb = args.deb or args.linux_packages
+    rpm = args.rpm or args.linux_packages
+    if linux_installer or deb or rpm:
+        if not target.startswith("linux-"):
+            raise SystemExit("--linux-installer/--deb/--rpm/--linux-packages require a linux-* target")
+        if linux_installer:
+            build_linux_installer(out_dir, target, version, stage_dir, args.archive)
+        if deb:
+            build_deb(out_dir, target, version, stage_dir, args.archive)
+        if rpm:
+            build_rpm(out_dir, target, version, stage_dir, args.archive)
     return 0
 
 
