@@ -401,13 +401,16 @@ fn main() {
     _ := app.handle_pointer_down(px + 300, py + 15, 0, $&fonts)
     s.check(app.prefs_tab == 2, "header segment click switches to Updates tab")
 
-    // Focus mirror input & type text
-    _ := app.handle_pointer_down(px + fapp.STUDIO_PAD_X + 20, py + fapp.UPD_BODY_Y + fapp.UPD_MIRROR_Y + 12, 0, $&fonts)
-    s.check(app.is_update_mirror_focused(), "clicking mirror input focuses it")
-    _ := app.handle_text_input(&"https://m.example.com", &fonts)
-    s.check(app.upd.mirror_buf == "https://m.example.com", "mirror input accepts typed URL")
-    _ := app.handle_key_down(27, 0, &fonts)
-    s.check(!app.is_update_mirror_focused(), "Esc blurs mirror input")
+    // Unified global config (assets/system.xun) strictly overrides locale/theme/font/updates
+    $ov_cfg := fcore.config_default()
+    ov_cfg.locale_tag = "en-US"
+    ov_cfg.theme_name = "dracula"
+    ov_cfg.font_size = 13
+    ov_cfg.update_mirror = "https://local.example.com"
+    ov_cfg.auto_check_updates = false
+    sys_ov := "locale: ja-JP\ntheme: light\nfont_size: 18\nupdate_mirror: https://global.example.com\nauto_check_updates: !b true\n"
+    plat.apply_system_config_override($&ov_cfg, &sys_ov)
+    s.check(ov_cfg.locale_tag == "ja-JP" && ov_cfg.theme_name == "paper-light" && ov_cfg.font_size == 18 && ov_cfg.update_mirror == "https://global.example.com" && ov_cfg.auto_check_updates, "system.xun strictly overrides locale/theme/font_size/updates")
 
     pal := fapp.filter_palette_actions(&"update")
     $found_chk := false

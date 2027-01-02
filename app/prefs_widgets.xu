@@ -47,6 +47,7 @@ pub struct PrefsEditorWidgetHost {
     pub chk_trimws int
     pub chk_finalnl int
     pub seg_locale int
+    pub btn_sys_settings int
     pub btn_reset int
     pub btn_save int
 }
@@ -62,7 +63,7 @@ pub fn prefs_editor_widget_host_new() PrefsEditorWidgetHost {
         lbl_ed_val: 0, btn_tab_dn: 0, btn_tab_up: 0, seg_tab_preset: 0, seg_indent: 0, seg_cursor: 0,
         chk_blink: 0, chk_linenum: 0, chk_relnum: 0, chk_minimap: 0, chk_guides: 0, chk_status: 0,
         chk_wrap: 0, chk_pairs: 0, chk_autoind: 0, chk_trimws: 0, chk_finalnl: 0,
-        seg_locale: 0, btn_reset: 0, btn_save: 0
+        seg_locale: 0, btn_sys_settings: 0, btn_reset: 0, btn_save: 0
     }
 }
 
@@ -185,9 +186,17 @@ fn prefs_editor_ensure_built(app $&ForgeApp, pw int, body_h int, ph int) {
         h.lbl_font_val = w_label($&s, "", 11.0, true, 400, th.muted_rgb, 1.0, lx + bw - 124.0, 133.0, 120.0, 17.0)
         h.btn_font_dn = w_btn($&s, "A-")
         frend.patch_tonal_btn($&s, h.btn_font_dn, th, btn_r)
+        s.set_enabled(h.btn_font_dn, false) >>> (e) {
+            _ := e.msg()
+            <<
+        }
         w_place($&s, h.btn_font_dn, lx, f64(PREFS_FONT_Y), 56.0, 24.0)
         h.btn_font_up = w_btn($&s, "A+")
         frend.patch_tonal_btn($&s, h.btn_font_up, th, btn_r)
+        s.set_enabled(h.btn_font_up, false) >>> (e) {
+            _ := e.msg()
+            <<
+        }
         w_place($&s, h.btn_font_up, lx + 62.0, f64(PREFS_FONT_Y), 56.0, 24.0)
         h.btn_lh_dn = w_btn($&s, "-5%")
         frend.patch_tonal_btn($&s, h.btn_lh_dn, th, btn_r)
@@ -201,9 +210,17 @@ fn prefs_editor_ensure_built(app $&ForgeApp, pw int, body_h int, ph int) {
         w_place($&s, h.seg_lh, lx + 236.0, f64(PREFS_FONT_Y), bw - 236.0, 24.0)
         h.btn_code_font = w_btn($&s, "")
         frend.patch_tonal_btn($&s, h.btn_code_font, th, btn_r)
+        s.set_enabled(h.btn_code_font, false) >>> (e) {
+            _ := e.msg()
+            <<
+        }
         w_place($&s, h.btn_code_font, lx, f64(PREFS_FONT_FAM_Y), f64(half_w), 24.0)
         h.btn_ui_font = w_btn($&s, "")
         frend.patch_tonal_btn($&s, h.btn_ui_font, th, btn_r)
+        s.set_enabled(h.btn_ui_font, false) >>> (e) {
+            _ := e.msg()
+            <<
+        }
         w_place($&s, h.btn_ui_font, lx + f64(half_w + 8), f64(PREFS_FONT_FAM_Y), f64(bw_i - half_w - 8), 24.0)
 
         d3 := w_divider($&s)
@@ -280,12 +297,14 @@ fn prefs_editor_ensure_built(app $&ForgeApp, pw int, body_h int, ph int) {
         frend.patch_hairline_divider($&s, d5, th, div_c)
         w_place($&s, d5, lx, 420.0, bw, 1.0)
 
-        // 6. Language
-        _ := w_label($&s, fi18n.tr(loc, "forge.lbl_locale"), 11.5, false, 600, th.fg_rgb, 0.0, lx, 424.0, bw, 17.0)
-        loc_lbls := ["简体中文", "English", "日本語"]
-        h.seg_locale = w_segmented($&s, &loc_lbls, prefs_editor_loc_idx(loc))
-        frend.patch_seg_control($&s, h.seg_locale, th, btn_r)
-        w_place($&s, h.seg_locale, lx, f64(PREFS_LOC_Y), bw, 24.0)
+        // 6. Unified Global Config (managed by Assets system.xun)
+        uni_lbl := fcore.sel_s(loc == fi18n.LOCALE_ZH, "语言 / 主题 / 字体（由 Assets 统一管理）: " + app.cfg.locale_tag + " · " + app.cfg.theme_name + " · " + str(app.cfg.font_size) + "px", "Locale / Theme / Font (Assets system.xun): " + app.cfg.locale_tag + " · " + app.cfg.theme_name + " · " + str(app.cfg.font_size) + "px")
+        _ := w_label($&s, uni_lbl, 11.0, false, 600, th.muted_rgb, 0.0, lx, 424.0, bw, 17.0)
+        h.seg_locale = 0
+        sys_btn_lbl := fcore.sel_s(loc == fi18n.LOCALE_ZH, "在 Assets 中修改语言 / 主题 / 字体", "Open System Settings (Assets)")
+        h.btn_sys_settings = w_btn($&s, sys_btn_lbl)
+        frend.patch_tonal_btn($&s, h.btn_sys_settings, th, btn_r)
+        w_place($&s, h.btn_sys_settings, lx, f64(PREFS_LOC_Y), bw, 24.0)
 
         fy := f64(ph - STUDIO_FOOTER_OFF - PREFS_BODY_Y)
         d6 := w_divider($&s)
@@ -376,6 +395,7 @@ pub fn handle_prefs_editor_widget_click(app $&ForgeApp, mx int, my int, px int, 
     id_btn_tab_up := app.dlg_ui.prefs_ed_ui.btn_tab_up
     id_btn_reset := app.dlg_ui.prefs_ed_ui.btn_reset
     id_btn_save := app.dlg_ui.prefs_ed_ui.btn_save
+    id_btn_sys := app.dlg_ui.prefs_ed_ui.btn_sys_settings
     id_seg_prof := app.dlg_ui.prefs_ed_ui.seg_prof
     id_seg_chrome := app.dlg_ui.prefs_ed_ui.seg_chrome
     id_seg_tabbar := app.dlg_ui.prefs_ed_ui.seg_tabbar
@@ -413,6 +433,13 @@ pub fn handle_prefs_editor_widget_click(app $&ForgeApp, mx int, my int, px int, 
             else if id == id_btn_tab_up { app.cfg.tab_size = fcore.clamp_i(app.cfg.tab_size + 1, 1, 16) }
             else if id == id_btn_reset { app.reset_custom_ui_overrides() }
             else if id == id_btn_save { _ := app.save_user_config() }
+            else if id == id_btn_sys {
+                if plat.platform_open_system_settings() {
+                    app.show_toast("Assets", "Opened Xu System Settings")
+                } else {
+                    app.show_toast("Assets", "Run: assets --settings")
+                }
+            }
         } else if kind == widgets.ACTION_CHANGE {
             if id == id_seg_prof && idx >= 0 && idx < 4 {
                 profs := ["default", "coding", "writing", "presentation"]
@@ -457,12 +484,7 @@ pub fn handle_prefs_editor_widget_click(app $&ForgeApp, mx int, my int, px int, 
             } else if id == id_chk_finalnl {
                 app.cfg.final_newline = bval
             } else if id == id_seg_locale && idx >= 0 && idx < 3 {
-                if idx == 0 { app.locale = fi18n.LOCALE_ZH
-                    app.cfg.locale_tag = "zh-CN" }
-                else if idx == 1 { app.locale = fi18n.LOCALE_EN
-                    app.cfg.locale_tag = "en-US" }
-                else { app.locale = fi18n.LOCALE_JA
-                    app.cfg.locale_tag = "ja-JP" }
+                _ := plat.platform_open_system_settings()
             }
         }
     }

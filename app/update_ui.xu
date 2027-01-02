@@ -258,14 +258,17 @@ pub fn render_updates_tab(raster $&plat.SwRaster, fonts $&frend.FontContext, app
 
     raster.fill_rect(lx, by + 204, bw, 1, div_c)
 
-    // Section 2: Mirror URL & Startup Auto-Check
-    mlbl := fi18n.tr(loc, "forge.upd_mirror_lbl")
-    _ := fonts.draw_ui_text_cy(raster, lx, by + 214, 20, 11.5, th.fg_rgb, 245, true, &mlbl, lx, by + 212, lx + bw, by + 236)
-    inp_w := bw - 88
-    draw_input_box(raster, fonts, th, lx, by + UPD_MIRROR_Y, inp_w, 28, btn_r, &app.upd.mirror_buf, fi18n.tr(loc, "forge.upd_mirror_ph"), app.upd.mirror_focus, true)
-    draw_tonal_btn(raster, fonts, th, lx + inp_w + 8, by + UPD_MIRROR_Y, 80, 28, btn_r, fi18n.tr(loc, "forge.upd_mirror_apply"), !is_xuos, app.hover_x, app.hover_y)
-
-    draw_toggle_chip(raster, fonts, th, lx, by + UPD_AUTO_Y, bw, 28, btn_r, app.cfg.auto_check_updates, fi18n.tr(loc, "forge.upd_auto_check"), app.hover_x, app.hover_y)
+    // Section 2: Global Update Policy (read-only, managed by Assets system.xun)
+    raster.fill_rounded_rect(lx, by + 214, bw, 92, cr, th.surface_bg)
+    raster.draw_rounded_border(lx, by + 214, bw, 92, cr, bdr)
+    mlbl := fcore.sel_s(loc == fi18n.LOCALE_ZH, "全局更新源（由 Assets 统一管理）", "Global Update Policy (Assets system.xun)")
+    _ := fonts.draw_ui_text_cy(raster, lx + 12, by + 222, 18, 11.5, th.fg_rgb, 245, true, &mlbl, lx + 10, by + 220, lx + bw - 10, by + 244)
+    $mir_src := "GitHub Official (" + plat.GITHUB_REPO + ")"
+    if app.cfg.update_mirror.len > 0 { mir_src = app.cfg.update_mirror + "" }
+    ac_s := fcore.sel_s(app.cfg.auto_check_updates, fcore.sel_s(loc == fi18n.LOCALE_ZH, "启动自动检查: 开启", "Auto-check: ON"), fcore.sel_s(loc == fi18n.LOCALE_ZH, "启动自动检查: 关闭", "Auto-check: OFF"))
+    pol_line := mir_src + "  ·  " + ac_s
+    _ := fonts.draw_mono_text_cy(raster, lx + 12, by + 244, 18, 10.2, th.muted_rgb, 235, false, &pol_line, lx + 10, by + 242, lx + bw - 12, by + 266)
+    draw_tonal_btn(raster, fonts, th, lx + 12, by + 268, bw - 24, 28, btn_r, fcore.sel_s(loc == fi18n.LOCALE_ZH, "打开系统设置 (Assets)", "Open System Settings (Assets)"), !is_xuos, app.hover_x, app.hover_y)
 
     raster.fill_rect(lx, by + 320, bw, 1, div_c)
 
@@ -322,23 +325,12 @@ pub fn handle_updates_click(app $&ForgeApp, mx int, my int, px int, py int, pw i
         << true
     }
 
-    if my >= by + UPD_MIRROR_Y && my < by + UPD_MIRROR_Y + 28 {
-        inp_w := bw - 88
-        if mx >= lx && mx < lx + inp_w {
-            app.upd.mirror_focus = true
-            app.needs_full_redraw = true
-        } else if mx >= lx + inp_w + 8 && mx <= lx + bw {
-            app.apply_update_mirror_buf()
-        }
-        << true
-    }
-
     app.upd.mirror_focus = false
-    if my >= by + UPD_AUTO_Y && my < by + UPD_AUTO_Y + 28 {
-        if !plat.platform_is_xuos() {
-            app.cfg.auto_check_updates = !app.cfg.auto_check_updates
-            app.prefs_saved_flash = false
-            app.needs_full_redraw = true
+    if my >= by + 268 && my < by + 296 {
+        if plat.platform_open_system_settings() {
+            app.show_toast("Assets", "Opened Xu System Settings")
+        } else {
+            app.show_toast("Assets", "Run: assets --settings")
         }
         << true
     }

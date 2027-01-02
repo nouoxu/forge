@@ -240,10 +240,22 @@ fn apply_system_xun_defaults(cfg $&fcore.ForgeConfig, raw &string) {
         if k == "theme" {
             if vl == "light" { cfg.theme_name = "paper-light" }
             else if vl == "dark" { cfg.theme_name = "obsidian-dark" }
+        } else if k == "locale" && v.len >= 2 {
+            cfg.locale_tag = v
         } else if k == "font_size" {
             cfg.font_size = fcore.clamp_i(fcore.parse_int_def(&v, cfg.font_size), 10, 36)
+        } else if k == "font_family" && v.len > 0 && vl != "default" {
+            cfg.font_family = v
+        } else if k == "update_mirror" {
+            cfg.update_mirror = v
+        } else if k == "auto_check_updates" {
+            cfg.auto_check_updates = vl == "true" || vl == "1" || vl == "yes" || vl == "on"
         }
     }
+}
+
+pub fn apply_system_config_override(cfg $&fcore.ForgeConfig, raw &string) {
+    apply_system_xun_defaults(cfg, raw)
 }
 
 fn load_system_xun_raw() string {
@@ -261,24 +273,21 @@ pub fn platform_load_config() fcore.ForgeConfig {
     name := "config.xun"
     user_path := plat_join_path(&dir, &name)
     user_raw := try_read(user_path, "")
-    if user_raw.len > 0 {
-        $cfg := fcore.parse_config_xun(&user_raw)
-        apply_env_update_mirror($&cfg)
-        << cfg
-    }
-    local_raw := try_read("config.xun", "")
-    if local_raw.len > 0 {
-        $cfg := fcore.parse_config_xun(&local_raw)
-        apply_env_update_mirror($&cfg)
-        << cfg
-    }
-    bundled_raw := read_bundled_config(&name)
-    if bundled_raw.len > 0 {
-        $cfg := fcore.parse_config_xun(&bundled_raw)
-        apply_env_update_mirror($&cfg)
-        << cfg
-    }
     $cfg := fcore.config_default()
+    if user_raw.len > 0 {
+        cfg = fcore.parse_config_xun(&user_raw)
+    } else {
+        local_raw := try_read("config.xun", "")
+        if local_raw.len > 0 {
+            cfg = fcore.parse_config_xun(&local_raw)
+        } else {
+            bundled_raw := read_bundled_config(&name)
+            if bundled_raw.len > 0 {
+                cfg = fcore.parse_config_xun(&bundled_raw)
+            }
+        }
+    }
+    // assets/system.xun strictly wins for unified keys (locale, theme, font, updates)
     apply_system_xun_defaults($&cfg, &sys_raw)
     apply_env_update_mirror($&cfg)
     << cfg
