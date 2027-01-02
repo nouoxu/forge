@@ -7,24 +7,18 @@
 
 [English](README.md) | 简体中文 | [官方网站](https://forge.xulang.org/zh/) | [下载发行版](https://github.com/nouoxu/forge/releases/latest)
 
-**Forge**（`org.xulang.forge`，中文名 **天工**）是从 XUOS 独立出来的纯 Xu 跨平台代码与文本编辑器，具备零外部仓库耦合、Piece Table 编辑引擎、多语言语法高亮和原生 GPU/帧缓冲工作台，隶属 [Xu 生态系统](https://xulang.org/zh/ecosystem/)。
+**Forge**（`org.xulang.forge`，中文名 **天工**）是一款轻快好用的跨平台代码与文本编辑器，适合日常写代码、记笔记、查看大日志文件 —— 启动迅速、内存占用低，打开十万行大文件依然流畅跟手，隶属 [Xu 生态系统](https://xulang.org/zh/ecosystem/)。
 
 > 学术论文、协议与技术标准致谢：见 [REFERENCES.md](REFERENCES.md)。
 
-## 分层架构
+## 主要用途与优点
 
-Forge 严格遵循 10 包无环依赖 DAG（每个 `.xu` 文件 `< 800` 行，零 `#xuos/*` 与 `../xuos` 耦合）：
-
-1. `core/`：基础原语、`u8x16` SIMD 字节扫描、UTF-8 / UAX #11 东亚宽度 / UAX #29 字素感知视觉列换算、10 套内置精致皮肤（`obsidian-dark`、`paper-light`、`midnight-jade`、`warm-parchment`、`tokyo-night`、`catppuccin-mocha`、`dracula`、`nord`、`solarized-dark`、`gruvbox-dark`）、声明式 `.skin.xun` 自定义皮肤解析与序列化（`core/skin.xu`）、场景预设与 `config.xun` 无损往返解析序列化。
-2. `i18n/`：内置 `en-US`、`zh-CN`、`ja-JP` 三语界面字典。
-3. `platform/`：宿主原生窗口（`#window`）、Metal GPU 呈现器（`#gpu`，带软件回退）、PNG 无头导出（`#image/png`）、宿主文件系统与 `#os/exec` 工具执行、经 SHA-256 校验的自更新引擎（`updater*.xu`），以及完全自包含的 XUOS Ring-3 `XuRing` + `XuDisplayD` ChaCha20-Poly1305 AEAD 输入 + VMO 零拷贝帧缓冲后端。
-4. `text/`：按行计数的 Piece Table（`orig_buf` + `add_buf` + 连续追加合并与自动压缩）、可合并撤销/重做历史（`EditHistory`）与多光标 `TextDocument`（括号/引号自动闭合、自动缩进、按词移动、缩进/反缩进、复制/删除/移动行与行注释切换）。
-5. `syntax/`：**30 种语言语法高亮引擎**（`Xu`、`XUN`、`C`、`C++`、`Rust`、`Go`、`Zig`、`Python`、`JavaScript`、`TypeScript`、`Java`、`Kotlin`、`C#`、`Swift`、`JSON/JSONC`、`YAML`、`TOML`、`Markdown`（含**围栏代码块内嵌高亮**）、`HTML/XML/SVG`、`CSS/SCSS/Less`、`SQL`、`Shell`、`Makefile/CMake`、`Lua`、`Ruby`、`PHP`、`Dockerfile`、`Diff/Patch`、`Assembly`、`GLSL/WGSL/Metal/HLSL`），支持跨行状态追踪（`/* ... */`、`<!-- ... -->`、Python `"""..."""`/`'''...'''`、Lua `--[[...]]`、Go/JS/TS 反引号多行字符串）、Shebang 自动识别、行注释切换及跨行括号匹配，并可通过命令面板（`Language: ...`）或 `--lang <name>` 手动切换。
-6. `search/`：区分大小写/全词匹配的文档查找、原子可撤销的全部替换与工作区递归搜索。
-7. `tools/`：带精确行列号的静态结构分析器、跳过字符串与注释的花括号感知格式化器，以及 `xu check` / `xu run` / `xu build` 编译器诊断解析与运行集成。
-8. `render/`：基于 `#ui/font` 的等宽 + 中日韩 CJK + UI + `XuIcons` 字体栈，渲染行号/相对行号/诊断圆点、缩进参考线、多光标选区、查找与括号匹配高亮、波浪下划线、可选代码缩略图（Minimap）及滚动条。
-9. `editor/`：可嵌入的 `EditorPane` 组件，管理文档、块注释缓存、搜索状态、滚动、双击选词/三击选行、快捷键和 JSON 诊断导出。
-10. `app/`：抗锯齿圆角与柔和阴影精修的多标签页工作台、统一矢量 + `XuIcons` 工具栏、侧边栏与标签栏无缝布局、左右分屏编辑、可折叠输出/问题面板（点击跳转）、浮动查找替换与跳转行、快速打开（`Cmd+P`）、模糊命令面板（`Cmd+Shift+P`）、通知横幅，以及三页签 **皮肤工坊 / 编辑器设置 / 版本更新** 抽屉。
+- **秒开轻快，大文件不卡顿**：无论日常脚本、笔记还是十万行日志，打开即用、滚动顺滑、占用内存少。
+- **30 种语言开箱高亮**：支持常见编程语言、配置文件及 Markdown 内嵌代码块高亮，内置括号匹配、自动缩进、注释切换，中英文混排对齐准确。
+- **趁手的日常编辑体验**：多光标编辑、撤销/重做、快速打开文件（`Cmd+P`）、模糊命令面板（`Cmd+Shift+P`）、查找与全部替换、项目全局搜索，并原生兼容 UTF-8 与 GBK 编码。
+- **清爽高效的多标签工作台**：支持左右分屏、可折叠输出/问题面板（点击错误直达行号）、代码缩略图，并可直接运行 Xu 检查/格式化/构建。
+- **外观高度自由定制**：内置 10 套精选主题与 3 套示例皮肤，配套可视化 **皮肤工坊**，支持自定义配色、壁纸、圆角与字体，保存即生效。
+- **全平台原生体验与安全更新**：覆盖 macOS、Windows、Linux 与 XUOS，内置中/英/日三语界面，支持一键检查更新与失败回滚。
 
 ## 皮肤自定义（`.skin.xun`）
 

@@ -7,22 +7,22 @@
   "status": "active",
   "accent_dark": "#FB923C",
   "short_title": {
-    "en": "Pure-Xu Cross-Platform Code & Text Editor",
-    "zh": "纯 Xu 跨平台代码与文本编辑器"
+    "en": "Fast, Lightweight Code & Text Editor",
+    "zh": "轻快好用的跨平台代码与文本编辑器"
   },
   "eyebrow": {
-    "en": "v{{version}} · Xu SDK v{{xu_sdk}} · 10 Acyclic Packages · MIT",
-    "zh": "v{{version}} · Xu SDK v{{xu_sdk}} · 10 个无环分层模块 · MIT 协议"
+    "en": "v{{version}} · Instant Startup · 30 Languages · Visual Skin Studio · MIT",
+    "zh": "v{{version}} · 秒开轻快 · 30 种语言高亮 · 可视化换肤 · MIT 协议"
   },
   "headline_html": {
     "en": "For<span class=\"accent\">ge</span>",
     "zh": "Forge <span class=\"accent\">天工</span>"
   },
   "tagline": {
-    "en": "Zero-coupling pure-Xu code & text editor with Piece Table, 30-language syntax highlighting, Skin Studio, and native GPU / XUOS Ring-3 rendering.",
-    "zh": "零外部耦合的纯 Xu 代码与文本编辑器，内置 Piece Table、30 语言语法高亮、可视化皮肤工坊与原生 GPU / XUOS Ring-3 渲染。"
+    "en": "Write code, take notes, and open 100k-line logs smoothly in a fast, uncluttered desktop editor with 30-language highlighting, multi-cursor editing, and visual Skin Studio.",
+    "zh": "写代码、记笔记、看十万行大日志都轻快流畅 —— 支持 30 种语言高亮、多光标编辑、中英文混排对齐与可视化皮肤工坊。"
   },
-  "og_badges": ["10 Packages", "30 Languages", "Piece Table", "MIT License"],
+  "og_badges": ["Instant Startup", "30 Languages", "Skin Studio", "Cross-Platform"],
   "mark_path": "/assets/forge_mark.svg",
   "favicon_path": "/assets/forge_mark.svg",
   "nav": [
@@ -38,82 +38,82 @@
   ],
   "showcase": {
     "type": "gallery",
-    "title": { "en": "Live Editor Captures · Built from Pure Xu", "zh": "Forge 天工实机截图 · Pure Xu" },
+    "title": { "en": "Forge in Action", "zh": "Forge 天工界面预览" },
     "items": [
       {
         "label": { "en": "Obsidian Dark", "zh": "曜石暗夜" },
         "image": "/assets/showcase-dark.webp",
         "caption": {
-          "en": "Multi-tab workbench with lifted anti-aliased tabs, 30-language syntax highlighting, minimap, and docked Output/Problems panel.",
-          "zh": "抗锯齿圆角多标签工作台、30 种语言语法高亮、代码缩略图与可折叠输出/问题面板。"
+          "en": "Multi-tab workbench with clean tabs, 30-language syntax highlighting, minimap, and collapsible Output/Problems panel.",
+          "zh": "清爽多标签工作台，支持 30 种语言语法高亮、代码缩略图与可折叠输出/问题面板。"
         },
-        "tags": ["1280×800", "Piece Table", "30 Languages"]
+        "tags": ["Multi-Tab", "Fast Large Files", "30 Languages"]
       },
       {
         "label": { "en": "Skin Studio", "zh": "皮肤工坊" },
         "image": "/assets/showcase-studio.webp",
         "caption": {
-          "en": "Live-edit 24 semantic color tokens in HSL/RGB with 360° rainbow hue bar, 32-step Undo/Redo, Harmonize, and .skin.xun hot-reload.",
-          "zh": "实时编辑 24 个语义色槽（HSL/RGB 双模式、360° 彩虹色相条、32 步撤销/重做、一键配色）并支持 .skin.xun 热重载。"
+          "en": "Pick colors visually with a 360° hue bar, undo/redo changes, harmonize palettes in one click, and see updates instantly.",
+          "zh": "可视化调色与配色预览，支持 32 步撤销/重做、一键配色与保存即生效。"
         },
-        "tags": ["24 Tokens", "HSL / RGB", ".skin.xun"]
+        "tags": ["Custom Colors", "One-Click Match", "Live Preview"]
       },
       {
         "label": { "en": "Paper Light", "zh": "宣纸浅色" },
         "image": "/assets/showcase-light.webp",
         "caption": {
-          "en": "High-contrast daylight workspace synced cleanly with CJK font fallback, UTF-8 / GBK encoding switcher, and soft word wrap.",
-          "zh": "高对比宣纸浅色主题，原生支持 CJK 字体回退、UTF-8 / GBK 编码切换、另存为与软换行。"
+          "en": "Crisp daylight theme with clear Chinese/Japanese/English fonts, UTF-8 / GBK switching, and soft word wrap.",
+          "zh": "高对比浅色主题，清晰显示中日英混排文字，支持 UTF-8 / GBK 编码切换与自动换行。"
         },
         "tags": ["Paper Light", "UTF-8 / GBK", "Soft Wrap"]
       }
     ]
   },
   "metrics": [
-    { "value": "10", "label": { "en": "Acyclic Packages", "zh": "无环模块" } },
+    { "value": "Instant", "label": { "en": "Opens 100k-Line Files Smoothly", "zh": "十万行大文件秒开" } },
     { "value": "30", "label": { "en": "Highlighted Languages", "zh": "语法高亮语言" } },
     { "value": "10+3", "label": { "en": "Built-in & Custom Skins", "zh": "内置与自定义皮肤" } },
-    { "value": "10 Targets", "label": { "en": "macOS · Linux · Win · XUOS", "zh": "全端目标" } }
+    { "value": "4 OSes", "label": { "en": "macOS · Linux · Win · XUOS", "zh": "跨平台原生体验" } }
   ],
   "cards": [
     {
-      "kicker": { "en": "Core Engine", "zh": "编辑内核" },
-      "title": { "en": "Piece Table & Multi-Cursor", "zh": "Piece Table 与多光标" },
+      "kicker": { "en": "Fast Editing", "zh": "流畅编辑" },
+      "title": { "en": "Responsive Even on Huge Files", "zh": "大文件依然轻快跟手" },
       "body_html": {
-        "en": "Line-indexed piece table with <code>u8x16</code> SIMD scanning, checkpoint lookup, coalescing Undo/Redo, and 100k-line cold open in milliseconds.",
-        "zh": "按行索引的 Piece Table，配合 <code>u8x16</code> SIMD 扫描、检查点定位与合并撤销，10 万行日志毫秒级冷启动。"
+        "en": "Open 100,000-line logs in milliseconds, edit faster with multi-cursor support, and rely on smooth undo/redo without lag.",
+        "zh": "十万行日志毫秒级打开，搭配多光标编辑与流畅撤销/重做，长时间写作编程也轻巧不卡顿。"
       },
-      "tags": ["Piece Table", "SIMD u8x16", "Multi-Cursor"],
+      "tags": ["Fast Startup", "Low Memory", "Multi-Cursor"],
       "href": "/docs/overview/"
     },
     {
-      "kicker": { "en": "Languages & Encoding", "zh": "语言与编码" },
-      "title": { "en": "30 Languages & UTF-8 / GBK", "zh": "30 种语言与编码支持" },
+      "kicker": { "en": "Languages & Text", "zh": "语言与编码" },
+      "title": { "en": "30 Languages & UTF-8 / GBK", "zh": "30 种语言与多编码支持" },
       "body_html": {
-        "en": "Multi-line lexer with Markdown fenced code-block nesting, cross-line bracket matching, UAX #11/#29 columns, CRLF/LF, and GBK round-trips.",
-        "zh": "支持跨行块注释与 Markdown 围栏内嵌高亮、括号匹配、UAX #11/#29 视觉列、CRLF/LF 与 GBK 无损往返。"
+        "en": "Highlights 30 languages (including Markdown code blocks) with bracket matching, crisp CJK alignment, CRLF/LF, and lossless GBK editing.",
+        "zh": "支持 30 种语言及 Markdown 代码块高亮、括号匹配、中日英混排对齐、换行符切换与 GBK 无损编辑。"
       },
-      "tags": ["30 Languages", "UTF-8 / GBK", "UAX #11/#29"],
+      "tags": ["30 Languages", "UTF-8 / GBK", "CJK Ready"],
       "href": "/docs/overview/"
     },
     {
-      "kicker": { "en": "Customization", "zh": "视觉定制" },
-      "title": { "en": "Skin Studio & .skin.xun", "zh": "皮肤工坊与热重载" },
+      "kicker": { "en": "Personalize", "zh": "视觉定制" },
+      "title": { "en": "Skin Studio & Wallpapers", "zh": "皮肤工坊与壁纸定制" },
       "body_html": {
-        "en": "Edit 24 semantic tokens, continuous corner radius, backdrop textures or PNG wallpapers, gutter & tab styles, and live-reload <code>.skin.xun</code>.",
-        "zh": "可视化精调 24 个语义色槽、连续圆角、材质纹理或 PNG 壁纸、行号与标签栏形态，支持 <code>Cmd+S</code> 实时热重载。"
+        "en": "Adjust colors, corner radius, background textures, custom PNG wallpapers, sidebar layout, and fonts visually — changes apply live on save.",
+        "zh": "可视化精调配色、圆角、背景质感、自定义壁纸、侧边栏位置与字体，保存后立即生效。"
       },
-      "tags": ["10+3 Skins", "HSL / RGB", "PNG Wallpaper"],
+      "tags": ["10+3 Skins", "Custom Fonts", "Wallpapers"],
       "href": "/skins/"
     },
     {
-      "kicker": { "en": "Cross-Platform", "zh": "全端原生" },
-      "title": { "en": "Metal GPU, Headless & XUOS", "zh": "原生 GPU 与 XUOS 后端" },
+      "kicker": { "en": "Everywhere", "zh": "全端可用" },
+      "title": { "en": "macOS, Windows, Linux & XUOS", "zh": "多平台原生桌面应用" },
       "body_html": {
-        "en": "Native desktop windows with Metal GPU swapchain, dirty-row software fallback, PNG headless export, and self-contained XUOS Ring-3 backend.",
-        "zh": "支持宿主原生窗口与 Metal GPU 呈现、软件脏行回退、无头 PNG 导出，以及零耦合 XUOS Ring-3 帧缓冲后端。"
+        "en": "Install like any regular desktop app, launch from Launchpad, Start Menu, or Finder \"Open With\", and update safely with rollback support.",
+        "zh": "像日常桌面软件一样一键安装，从启动台、开始菜单或右键「打开方式」直接打开，并支持安全升级与回滚。"
       },
-      "tags": ["Metal GPU", "Headless CLI", "XUOS Ring-3"],
+      "tags": ["Desktop App", "Safe Updates", "3 Languages"],
       "href": "/install/"
     }
   ],
@@ -138,9 +138,9 @@
     "cta": { "en": "Open Xu UI Guide", "zh": "打开 Xu UI 开发指南" }
   },
   "docs": [
-    { "slug": "overview", "source": "README.md", "source_zh": "README.zh-CN.md", "group": { "en": "Guide", "zh": "指南" }, "title": { "en": "Overview & Architecture", "zh": "项目概览与架构" }, "summary": { "en": "10-package DAG, editing engine, syntax highlighting, skins, and CLI options.", "zh": "10 包无环架构、编辑引擎、30 语言高亮、皮肤工坊与命令行选项。" } },
-    { "slug": "references", "source": "REFERENCES.md", "group": { "en": "Standards", "zh": "标准" }, "title": { "en": "References & Standards", "zh": "论文与技术标准致谢" }, "summary": { "en": "Piece Table, Unicode UAX #11/#14/#29, UTF-8/GBK, SIMD, and AEAD citations.", "zh": "Piece Table、Unicode UAX #11/#14/#29、UTF-8/GBK、SIMD 与 AEAD 引用映射。" } },
-    { "slug": "contributing", "source": "CONTRIBUTING.md", "group": { "en": "Community", "zh": "贡献" }, "title": { "en": "Contributing (MIT)", "zh": "参与贡献（MIT）" }, "summary": { "en": "PR workflow, layering/standalone checks, and modular limits.", "zh": "PR 流程、分层与独立性检查以及模块化约束。" } }
+    { "slug": "overview", "source": "README.md", "source_zh": "README.zh-CN.md", "group": { "en": "Guide", "zh": "指南" }, "title": { "en": "Overview & Features", "zh": "功能概览" }, "summary": { "en": "Everyday editing features, 30 languages, Skin Studio, and setup.", "zh": "主要用途、30 语言高亮、皮肤工坊与安装指南。" } },
+    { "slug": "references", "source": "REFERENCES.md", "group": { "en": "Standards", "zh": "标准" }, "title": { "en": "References & Standards", "zh": "论文与技术标准致谢" }, "summary": { "en": "Open standards and research references cited by Forge.", "zh": "Forge 参考的开放标准与技术文献。" } },
+    { "slug": "contributing", "source": "CONTRIBUTING.md", "group": { "en": "Community", "zh": "贡献" }, "title": { "en": "Contributing (MIT)", "zh": "参与贡献（MIT）" }, "summary": { "en": "How to report issues and contribute improvements.", "zh": "问题反馈与参与开源贡献的方式。" } }
   ],
   "pages": [
     {
